@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto Expense Tracker - Multi Invoice</title>
+    <script src='https://unpkg.com/tesseract.js@4.1.1/dist/tesseract.min.js'></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        body.processing {
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+
+        .content { padding: 30px; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 25px;
+            border: 2px solid #e9ecef;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 5px;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+        }
+
+        .card-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .icon {
+            width: 40px; height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+        }
+
+        .grab-icon { background: #00b14f; color: white; }
+        .jc-icon { background: #00aed9; color: white; }
+        .hd-icon { background: #ee4d2d; color: white; }
+
+        /* ===== UPLOAD AREA ===== */
+        .upload-area {
+            border: 3px dashed #ccc;
+            border-radius: 10px;
+            padding: 25px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: white;
+            margin-bottom: 15px;
+            position: relative;
+        }
+
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+            transform: translateY(-2px);
+        }
+
+        .upload-area.dragover {
+            border-color: #667eea;
+            background: #e8eeff;
+            transform: scale(1.02);
+        }
+
+        .upload-area.uploading {
+            border-color: #ff9800;
+            background: #fff8e1;
+            pointer-events: none;
+        }
+
+        .upload-area.success {
+            border-color: #28a745;
+            background: #e8f5e9;
+        }
+
+        .upload-area.error-blink {
+            animation: blinkRed 0.5s infinite;
+            border: 3px solid #dc3545 !important;
+            background: #f8d7da !important;
+        }
+
+        @keyframes blinkRed {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* ===== LOADING OVERLAY DI UPLOAD ===== */
+        .upload-loading-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(255,255,255,0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            z-index: 10;
+        }
+
+        .upload-loading-overlay.show {
+            display: flex;
+        }
+
+        .upload-spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 10px;
+        }
+
+        .upload-loading-text {
+            font-size: 0.9em;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .upload-progress-bar {
+            width: 80%;
+            height: 6px;
+            background: #e9ecef;
+            border-radius: 3px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+
+        .upload-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 3px;
+            transition: width 0.3s;
+            width: 0%;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* ===== PREVIEW GALLERY ===== */
+        .preview-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .preview-item {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+
+        .preview-item:hover {
+            transform: scale(1.05);
+        }
+
+        .preview-item img {
+            width: 100%;
+            height: 80px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .preview-item .preview-amount {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(102, 126, 234, 0.9);
+            color: white;
+            font-size: 0.75em;
+            padding: 4px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .preview-item .preview-amount.extra {
+            background: rgba(255, 152, 0, 0.9);
+        }
+
+        .preview-item .preview-remove {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 0.7em;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .preview-item .preview-number {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            background: #667eea;
+            color: white;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 0.7em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .preview-item .preview-number.extra {
+            background: #ff9800;
+        }
+
+        /* ===== INVOICE LIST ===== */
+        .invoice-list {
+            margin-top: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .invoice-item {
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.2s;
+        }
+
+        .invoice-item:hover {
+            border-color: #667eea;
+            box-shadow: 0 2px 8px rgba(102,126,234,0.1);
+        }
+
+        .invoice-item.extra {
+            border-left: 3px solid #ff9800;
+            background: #fff8e1;
+        }
+
+        .invoice-item .invoice-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .invoice-item .invoice-number {
+            background: #667eea;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75em;
+            font-weight: bold;
+        }
+
+        .invoice-item .invoice-number.extra {
+            background: #ff9800;
+        }
+
+        .invoice-item .invoice-amount {
+            font-weight: bold;
+            color: #667eea;
+            font-size: 1.1em;
+        }
+
+        .invoice-item .invoice-amount.extra {
+            color: #e65100;
+        }
+
+        .invoice-item .invoice-remove {
+            background: #ffebee;
+            color: #c62828;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8em;
+            transition: all 0.2s;
+        }
+
+        .invoice-item .invoice-remove:hover {
+            background: #c62828;
+            color: white;
+        }
+
+        /* ===== TOTAL DISPLAY ===== */
+        .total-display {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            text-align: center;
+        }
+
+        .total-display .total-label {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+
+        .total-display .total-value {
+            font-size: 2em;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+
+        .total-display .total-count {
+            font-size: 0.8em;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+
+        /* ===== VALIDATION BADGE ===== */
+        .validation-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 600;
+            margin-top: 8px;
+        }
+
+        .validation-badge.valid {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .validation-badge.invalid {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .validation-badge.checking {
+            background: #e3f2fd;
+            color: #1565c0;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* ===== RESULT BOX ===== */
+        .result-box {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+            border-left: 4px solid #667eea;
+            display: none;
+        }
+
+        .result-box.show { display: block; animation: slideIn 0.3s ease; }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .amount {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        /* ===== SALDO BOX ===== */
+        .saldo-box {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+
+        .saldo-box .label { font-size: 0.85em; color: #666; }
+        .saldo-box .value { font-size: 1.3em; font-weight: bold; color: #2e7d32; }
+
+        /* ===== TOPUP INPUT ===== */
+        .topup-input {
+            background: #fff3e0;
+            border: 2px solid #ff9800;
+            border-radius: 8px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+
+        .topup-input label { color: #e65100; font-size: 0.9em; }
+
+        /* ===== FORM ===== */
+        .form-group { margin-bottom: 20px; }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #555;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: border-color 0.3s;
+            background: white;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        select:disabled { background: #e9ecef; color: #999; }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        /* ===== BUTTONS ===== */
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            transition: transform 0.2s, box-shadow 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            margin-top: 10px;
+            font-size: 0.9em;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+        }
+
+        .btn-add {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            transition: all 0.2s;
+        }
+
+        .btn-add:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102,126,234,0.3);
+        }
+
+        .btn-add:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* ===== BUTTON EXTRA ===== */
+        .btn-extra {
+            background: #fff3e0;
+            color: #e65100;
+            border: 2px dashed #ff9800;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 0.85em;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            transition: all 0.2s;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .btn-extra:hover {
+            background: #ffe0b2;
+            border-style: solid;
+            transform: translateY(-1px);
+        }
+
+        /* ===== PROCESSING OVERLAY ===== */
+        .processing-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            backdrop-filter: blur(3px);
+        }
+
+        .processing-overlay.show { display: flex; }
+
+        .processing-box {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 400px;
+            animation: popIn 0.3s ease;
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .processing-box .spinner-large {
+            width: 60px; height: 60px;
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        .processing-box h3 { color: #333; margin-bottom: 10px; font-size: 1.3em; }
+        .processing-box p { color: #666; font-size: 0.95em; }
+
+        /* ===== QUEUE STATUS ===== */
+        .queue-status {
+            position: fixed;
+            top: 20px; right: 20px;
+            background: white;
+            padding: 10px 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: none;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85em;
+            z-index: 1000;
+        }
+
+        .queue-status.show { display: flex; }
+
+        .queue-status .dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #28a745;
+            animation: pulse 2s infinite;
+        }
+
+        .queue-status.busy .dot { background: #ff9800; }
+
+        /* ===== INFO TEXT ===== */
+        .info-text {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+            color: #0c5460;
+        }
+
+        .webapp-input {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border: 2px solid #e9ecef;
+        }
+
+        /* ===== CALCULATION BOX ===== */
+        .calculation-box {
+            background: #f3e5f5;
+            border: 2px solid #9c27b0;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+
+        .calculation-box h4 { color: #6a1b9a; margin-bottom: 10px; }
+
+        .calc-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px dashed #ce93d8;
+        }
+
+        .calc-row.total {
+            font-weight: bold;
+            color: #6a1b9a;
+            font-size: 1.2em;
+            border-top: 2px solid #9c27b0;
+            border-bottom: none;
+            margin-top: 5px;
+            padding-top: 10px;
+        }
+
+        .match { color: #28a745; }
+        .mismatch { color: #dc3545; font-weight: bold; }
+
+        /* ===== VALIDATION BOX ===== */
+        .validation-box {
+            background: #ffebee;
+            border: 2px solid #f44336;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 15px 0;
+            display: none;
+        }
+
+        .validation-box.show { display: block; animation: blinkRed 0.5s infinite; }
+        .validation-box h4 { color: #c62828; margin-bottom: 10px; }
+
+        /* ===== MESSAGES ===== */
+        .success-message {
+            background: #d4edda;
+            color: #155724;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+            border-left: 4px solid #28a745;
+        }
+
+        .error-message {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+            border-left: 4px solid #dc3545;
+        }
+
+        /* ===== BADGES ===== */
+        .required-badge {
+            background: #dc3545;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            margin-left: 10px;
+        }
+
+        .completed-badge {
+            background: #28a745;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            margin-left: 10px;
+        }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 768px) {
+            .row { grid-template-columns: 1fr; }
+            .grid { grid-template-columns: 1fr; }
+            .preview-gallery { grid-template-columns: repeat(3, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Queue Status -->
+    <div class="queue-status" id="queueStatus">
+        <div class="dot"></div>
+        <span id="queueStatusText">Ready</span>
+    </div>
+
+    <!-- Processing Overlay -->
+    <div class="processing-overlay" id="processingOverlay">
+        <div class="processing-box">
+            <div class="spinner-large"></div>
+            <h3 id="processingTitle">Mengirim Data...</h3>
+            <p id="processingText">Mohon tunggu, data sedang diproses</p>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>📊 Auto Expense Tracker</h1>
+            <p>Multi Invoice Upload - Auto Sum & Strict Validation</p>
+        </div>
+
+        <div class="content">
+            <div class="info-text">
+                <strong>Aturan Strict:</strong> Upload invoice sesuai format. OCR akan otomatis membaca dan menjumlahkan total. 
+                <br><strong>Invoice Utama:</strong> Validasi strict (keyword + brand). <strong>Invoice Extra:</strong> OCR cepat, tanpa validasi strict.
+            </div>
+
+            <!-- Settings: Web App URL + Sheet ID -->
+            <div class="webapp-input">
+                <div class="row">
+                    <div class="form-group">
+                        <label>🔗 Google Apps Script Web App URL</label>
+                        <input type="text" id="webAppUrl" placeholder="https://script.google.com/macros/s/.../exec">
+                    </div>
+                    <div class="form-group">
+                        <label>📑 Google Sheet ID</label>
+                        <input type="text" id="sheetIdInput" placeholder="14efH9--_6dN7ZL3xb8AztvM8AK2HYg-qCkI062evHx8" value="14efH9--_6dN7ZL3xb8AztvM8AK2HYg-qCkI062evHx8">
+                    </div>
+                </div>
+                <button class="btn btn-secondary" onclick="saveSettings()" style="width: auto; padding: 10px 20px;">💾 Simpan Settings</button>
+                <span id="savedStatus" style="margin-left: 10px; color: #28a745; display: none;">✓ Tersimpan!</span>
+            </div>
+
+            <!-- Kota + Kode HP -->
+            <div class="row">
+                <div class="form-group">
+                    <label>Kota <span class="required-badge">WAJIB</span></label>
+                    <select id="kotaInput" onchange="onKotaChange()">
+                        <option value="">-- Pilih Kota --</option>
+                        <option value="Jakarta">Jakarta</option>
+                        <option value="Medan">Medan</option>
+                        <option value="Bandung">Bandung</option>
+                        <option value="Yogyakarta">Yogyakarta</option>
+                        <option value="Semarang">Semarang</option>
+                        <option value="Palembang">Palembang</option>
+                        <option value="Surabaya">Surabaya</option>
+                        <option value="Makassar">Makassar</option>
+                        <option value="Bali">Bali</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Kode Handphone <span class="required-badge">WAJIB</span></label>
+                    <select id="phoneCode" onchange="fetchLastData()" disabled>
+                        <option value="">-- Pilih Kota Dulu --</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Admin + Tanggal -->
+            <div class="row">
+                <div class="form-group">
+                    <label>Nama Admin</label>
+                    <input type="text" id="adminName" placeholder="Nama Anda">
+                </div>
+                <div class="form-group">
+                    <label>Tanggal</label>
+                    <input type="date" id="dateInput">
+                </div>
+            </div>
+
+            <!-- Remarks + Project -->
+            <div class="row">
+                <div class="form-group">
+                    <label>Remarks</label>
+                    <input type="text" id="remarks" placeholder="Contoh: Food">
+                </div>
+                <div class="form-group">
+                    <label>Project</label>
+                    <input type="text" id="project" placeholder="Nama Project">
+                </div>
+            </div>
+
+            <!-- Data Terakhir -->
+            <div class="calculation-box" id="saldoDisplay" style="display: none;">
+                <h4>📋 Data Terakhir: <span id="lastPhoneCode"></span> | <span id="lastKota"></span></h4>
+                <div class="calc-row"><span>Grab:</span><span id="lastGrabBalance">Rp0</span></div>
+                <div class="calc-row"><span>JC:</span><span id="lastJcBalance">Rp0</span></div>
+                <div class="calc-row"><span>HD:</span><span id="lastHdBalance">Rp0</span></div>
+            </div>
+
+            <div class="validation-box" id="validationBox">
+                <h4>❌ ERROR</h4>
+                <div id="validationMessage"></div>
+            </div>
+
+            <!-- ===== CARDS ===== -->
+            <div class="grid">
+                <!-- GRAB -->
+                <div class="card" id="grabCard">
+                    <div class="card-title">
+                        <div class="icon grab-icon">🛵</div>
+                        Grab <span class="required-badge" id="grabBadge">WAJIB</span>
+                    </div>
+                    
+                    <div class="saldo-box">
+                        <div class="label">Saldo Awal</div>
+                        <div class="value" id="grabSaldoAwal">Rp0</div>
+                    </div>
+
+                    <div class="topup-input">
+                        <label>💰 Top Up</label>
+                        <input type="number" id="grabTopUp" placeholder="0" onchange="calculateSaldo('grab')">
+                    </div>
+
+                    <!-- Upload Invoice Area -->
+                    <div class="upload-area" id="grabUploadArea" onclick="triggerInvoiceUpload('grab')">
+                        <div class="upload-loading-overlay" id="grabUploadLoading">
+                            <div class="upload-spinner"></div>
+                            <div class="upload-loading-text">Membaca invoice...</div>
+                            <div class="upload-progress-bar">
+                                <div class="upload-progress-fill" id="grabProgressFill"></div>
+                            </div>
+                        </div>
+                        <div style="font-size: 2.5em;">📄</div>
+                        <p><strong>Upload Invoice GRAB</strong></p>
+                        <p style="font-size:0.8em; color:#666;">Klik atau drop file. Format: No.Order, Ringkasan, Total</p>
+                        <div class="validation-badge checking" id="grabValidationBadge" style="display: none;">
+                            ⏳ Memvalidasi...
+                        </div>
+                        <input type="file" id="grabInput" accept="image/*" style="display:none" onchange="handleInvoiceUpload(this, 'grab')">
+                    </div>
+
+                    <!-- Preview Gallery -->
+                    <div class="preview-gallery" id="grabPreviewGallery"></div>
+
+                    <!-- Invoice List -->
+                    <div class="invoice-list" id="grabInvoiceList"></div>
+
+                    <!-- Total Display -->
+                    <div class="total-display" id="grabTotalDisplay" style="display: none;">
+                        <div class="total-label">Total Invoice Grab</div>
+                        <div class="total-value" id="grabTotalValue">Rp0</div>
+                        <div class="total-count" id="grabTotalCount">0 invoice</div>
+                    </div>
+
+                    <!-- Tombol Tambah Invoice -->
+                    <button class="btn-add" id="grabAddBtn" onclick="triggerInvoiceUpload('grab')">
+                        + Tambah Invoice Grab
+                    </button>
+
+                    <!-- Tombol Invoice Ekstra -->
+                    <button class="btn-extra" onclick="addExtraInvoice('grab')">
+                        ⚡ Invoice Extra (OCR Cepat)
+                    </button>
+
+                    <!-- Balance Upload -->
+                    <div class="upload-area" id="grabBalanceUploadArea" onclick="document.getElementById('grabBalanceInput').click()" style="margin-top: 15px;">
+                        <div style="font-size: 2em;">💰</div>
+                        <p><strong>Upload Ending Balance OVO</strong></p>
+                        <p style="font-size:0.8em; color:#666;">Harus ada "OVO"</p>
+                        <input type="file" id="grabBalanceInput" accept="image/*" style="display:none" onchange="handleBalanceFile(this, 'grab')">
+                    </div>
+                    <img id="grabBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px;">
+                    <div id="grabBalanceResult" class="result-box">
+                        <div>Ending Balance:</div>
+                        <div class="amount" id="grabBalanceAmount">Rp0</div>
+                        <input type="number" id="grabBalanceManual" placeholder="Koreksi" onchange="manualBalanceOverride('grab')" style="margin-top: 8px;">
+                    </div>
+                </div>
+
+                <!-- JC -->
+                <div class="card" id="jcCard">
+                    <div class="card-title">
+                        <div class="icon jc-icon">💳</div>
+                        JC / GoFood <span class="required-badge" id="jcBadge">WAJIB</span>
+                    </div>
+                    
+                    <div class="saldo-box">
+                        <div class="label">Saldo Awal</div>
+                        <div class="value" id="jcSaldoAwal">Rp0</div>
+                    </div>
+
+                    <div class="topup-input">
+                        <label>💰 Top Up</label>
+                        <input type="number" id="jcTopUp" placeholder="0" onchange="calculateSaldo('jc')">
+                    </div>
+
+                    <div class="upload-area" id="jcUploadArea" onclick="triggerInvoiceUpload('jc')">
+                        <div class="upload-loading-overlay" id="jcUploadLoading">
+                            <div class="upload-spinner"></div>
+                            <div class="upload-loading-text">Membaca invoice...</div>
+                            <div class="upload-progress-bar">
+                                <div class="upload-progress-fill" id="jcProgressFill"></div>
+                            </div>
+                        </div>
+                        <div style="font-size: 2.5em;">📄</div>
+                        <p><strong>Upload Invoice GOFOOD</strong></p>
+                        <p style="font-size:0.8em; color:#666;">Klik atau drop file</p>
+                        <div class="validation-badge checking" id="jcValidationBadge" style="display: none;">
+                            ⏳ Memvalidasi...
+                        </div>
+                        <input type="file" id="jcInput" accept="image/*" style="display:none" onchange="handleInvoiceUpload(this, 'jc')">
+                    </div>
+
+                    <div class="preview-gallery" id="jcPreviewGallery"></div>
+                    <div class="invoice-list" id="jcInvoiceList"></div>
+
+                    <div class="total-display" id="jcTotalDisplay" style="display: none;">
+                        <div class="total-label">Total Invoice JC</div>
+                        <div class="total-value" id="jcTotalValue">Rp0</div>
+                        <div class="total-count" id="jcTotalCount">0 invoice</div>
+                    </div>
+
+                    <button class="btn-add" id="jcAddBtn" onclick="triggerInvoiceUpload('jc')">
+                        + Tambah Invoice JC
+                    </button>
+
+                    <button class="btn-extra" onclick="addExtraInvoice('jc')">
+                        ⚡ Invoice Extra (OCR Cepat)
+                    </button>
+
+                    <div class="upload-area" id="jcBalanceUploadArea" onclick="document.getElementById('jcBalanceInput').click()" style="margin-top: 15px;">
+                        <div style="font-size: 2em;">💰</div>
+                        <p><strong>Upload Ending Balance GOPAY</strong></p>
+                        <p style="font-size:0.8em; color:#666;">Harus ada "GoPay"</p>
+                        <input type="file" id="jcBalanceInput" accept="image/*" style="display:none" onchange="handleBalanceFile(this, 'jc')">
+                    </div>
+                    <img id="jcBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px;">
+                    <div id="jcBalanceResult" class="result-box">
+                        <div>Ending Balance:</div>
+                        <div class="amount" id="jcBalanceAmount">Rp0</div>
+                        <input type="number" id="jcBalanceManual" placeholder="Koreksi" onchange="manualBalanceOverride('jc')" style="margin-top: 8px;">
+                    </div>
+                </div>
+
+                <!-- HD -->
+                <div class="card" id="hdCard">
+                    <div class="card-title">
+                        <div class="icon hd-icon">🛒</div>
+                        HD / ShopeePay <span class="required-badge" id="hdBadge">WAJIB</span>
+                    </div>
+                    
+                    <div class="saldo-box">
+                        <div class="label">Saldo Awal</div>
+                        <div class="value" id="hdSaldoAwal">Rp0</div>
+                    </div>
+
+                    <div class="topup-input">
+                        <label>💰 Top Up</label>
+                        <input type="number" id="hdTopUp" placeholder="0" onchange="calculateSaldo('hd')">
+                    </div>
+
+                    <div class="upload-area" id="hdUploadArea" onclick="triggerInvoiceUpload('hd')">
+                        <div class="upload-loading-overlay" id="hdUploadLoading">
+                            <div class="upload-spinner"></div>
+                            <div class="upload-loading-text">Membaca invoice...</div>
+                            <div class="upload-progress-bar">
+                                <div class="upload-progress-fill" id="hdProgressFill"></div>
+                            </div>
+                        </div>
+                        <div style="font-size: 2.5em;">📄</div>
+                        <p><strong>Upload Invoice SHOPEEFOOD</strong></p>
+                        <p style="font-size:0.8em; color:#666;">Klik atau drop file</p>
+                        <div class="validation-badge checking" id="hdValidationBadge" style="display: none;">
+                            ⏳ Memvalidasi...
+                        </div>
+                        <input type="file" id="hdInput" accept="image/*" style="display:none" onchange="handleInvoiceUpload(this, 'hd')">
+                    </div>
+
+                    <div class="preview-gallery" id="hdPreviewGallery"></div>
+                    <div class="invoice-list" id="hdInvoiceList"></div>
+
+                    <div class="total-display" id="hdTotalDisplay" style="display: none;">
+                        <div class="total-label">Total Invoice HD</div>
+                        <div class="total-value" id="hdTotalValue">Rp0</div>
+                        <div class="total-count" id="hdTotalCount">0 invoice</div>
+                    </div>
+
+                    <button class="btn-add" id="hdAddBtn" onclick="triggerInvoiceUpload('hd')">
+                        + Tambah Invoice HD
+                    </button>
+
+                    <button class="btn-extra" onclick="addExtraInvoice('hd')">
+                        ⚡ Invoice Extra (OCR Cepat)
+                    </button>
+
+                    <div class="upload-area" id="hdBalanceUploadArea" onclick="document.getElementById('hdBalanceInput').click()" style="margin-top: 15px;">
+                        <div style="font-size: 2em;">💰</div>
+                        <p><strong>Upload Ending Balance SHOPEEPAY</strong></p>
+                        <p style="font-size:0.8em; color:#666;">Harus ada "ShopeePay"</p>
+                        <input type="file" id="hdBalanceInput" accept="image/*" style="display:none" onchange="handleBalanceFile(this, 'hd')">
+                    </div>
+                    <img id="hdBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px;">
+                    <div id="hdBalanceResult" class="result-box">
+                        <div>Ending Balance:</div>
+                        <div class="amount" id="hdBalanceAmount">Rp0</div>
+                        <input type="number" id="hdBalanceManual" placeholder="Koreksi" onchange="manualBalanceOverride('hd')" style="margin-top: 8px;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Final Calculation -->
+            <div class="calculation-box" id="finalCalc">
+                <h4>🧮 Validasi Perhitungan</h4>
+                <div class="calc-row">
+                    <span>Grab: Saldo Awal + Top Up - Usage = Ending</span>
+                    <span id="grabCalcSummary">0 + 0 - 0 = 0</span>
+                </div>
+                <div class="calc-row">
+                    <span>JC: Saldo Awal + Top Up - Usage = Ending</span>
+                    <span id="jcCalcSummary">0 + 0 - 0 = 0</span>
+                </div>
+                <div class="calc-row">
+                    <span>HD: Saldo Awal + Top Up - Usage = Ending</span>
+                    <span id="hdCalcSummary">0 + 0 - 0 = 0</span>
+                </div>
+                <div class="calc-row total">
+                    <span>Status:</span>
+                    <span id="validationStatus" class="mismatch">BELUM VALID</span>
+                </div>
+            </div>
+
+            <div class="success-message" id="successMsg"></div>
+            <div class="error-message" id="errorMsg"></div>
+
+            <button class="btn btn-success" onclick="submitData()">🚀 Kirim ke Google Sheets</button>
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // DATA STATE - MULTI INVOICE SUPPORT
+        // ============================================
+        let data = {
+            grab: { 
+                saldoAwal: 0, topUp: 0, 
+                invoices: [], // Array of {id, amount, file, isExtra}
+                endingBalance: 0, 
+                balanceUploaded: false 
+            },
+            jc: { 
+                saldoAwal: 0, topUp: 0, 
+                invoices: [], 
+                endingBalance: 0, 
+                balanceUploaded: false 
+            },
+            hd: { 
+                saldoAwal: 0, topUp: 0, 
+                invoices: [], 
+                endingBalance: 0, 
+                balanceUploaded: false 
+            }
+        };
+
+        let invoiceIdCounter = 0;
+
+        // ============================================
+        // DEFAULT SHEET ID (EMAIL KANTOR)
+        // ============================================
+        const DEFAULT_SHEET_ID = '14efH9--_6dN7ZL3xb8AztvM8AK2HYg-qCkI062evHx8';
+        let SHEET_ID = DEFAULT_SHEET_ID;
+
+        const KODE_HP_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT79m-AZFZbrYOUKXc043Bco8nbz_eQTOxOqb3uGAFzuuWzDF8EjAec1GxGs2dzx9C4RLOD2NZPyctl/pub?gid=98524648&single=true&output=csv';
+        let kodeHPData = {};
+
+        // ============================================
+        // STRICT TEMPLATE REQUIREMENTS
+        // ============================================
+        const TEMPLATES = {
+            grab: {
+                required: ['no. order', 'pengemudi', 'ringkasan pesanan', 'total harga', 'ovo points', 'hubungi grab'],
+                optional: ['diantar', 'subtotal', 'ongkos kirim', 'diskon'],
+                minMatch: 4,
+                brandKeywords: ['grab', 'Grab', 'GRAB']
+            },
+            jc: {
+                required: ['gofood', 'makasih udah pakai', 'total dibayar', 'rincian transaksi', 'total harga', 'total pembayaran'],
+                optional: ['detail pengantaran', 'bayar pakai gopay', 'diantarkan'],
+                minMatch: 4,
+                brandKeywords: ['gofood', 'GoFood', 'GOFOOD']
+            },
+            hd: {
+                required: ['shopeefood', 'pesanan sampai', 'rincian pesanan', 'subtotal pesanan', 'sudah termasuk pajak', 'shopeepay'],
+                optional: ['pengiriman hemat', 'voucher diskon', 'biaya layanan'],
+                minMatch: 4,
+                brandKeywords: ['shopeefood', 'ShopeeFood', 'SHOPEEFOOD']
+            }
+        };
+
+        const BALANCE_BRANDS = {
+            grab: ['ovo', 'OVO', 'Ovo'],
+            jc: ['gopay', 'GoPay', 'GOPAY', 'gojek', 'Gojek', 'GOJEK'],
+            hd: ['shopeepay', 'ShopeePay', 'SHOPEEPAY', 'shopee', 'Shopee', 'SHOPEE']
+        };
+
+        const balanceToCard = { ovo: 'grab', gopay: 'jc', shopeepay: 'hd' };
+
+        // ============================================
+        // WINDOW ONLOAD
+        // ============================================
+        window.onload = function() {
+            loadKodeHPData();
+            document.getElementById('dateInput').valueAsDate = new Date();
+            
+            // Load saved settings
+            const savedUrl = localStorage.getItem('webAppUrl');
+            const savedSheetId = localStorage.getItem('sheetId');
+            
+            if (savedUrl) {
+                document.getElementById('webAppUrl').value = savedUrl;
+            }
+            if (savedSheetId) {
+                document.getElementById('sheetIdInput').value = savedSheetId;
+                SHEET_ID = savedSheetId;
+            } else {
+                // Set default sheet ID
+                document.getElementById('sheetIdInput').value = DEFAULT_SHEET_ID;
+                SHEET_ID = DEFAULT_SHEET_ID;
+            }
+            
+            if (savedUrl || savedSheetId) {
+                document.getElementById('savedStatus').style.display = 'inline';
+                setTimeout(() => document.getElementById('savedStatus').style.display = 'none', 2000);
+            }
+
+            // Setup drag & drop
+            setupDragDrop();
+        };
+
+        // ============================================
+        // SETTINGS (URL + SHEET ID)
+        // ============================================
+        function saveSettings() {
+            const url = document.getElementById('webAppUrl').value.trim();
+            const sheetId = document.getElementById('sheetIdInput').value.trim();
+            
+            let saved = false;
+            
+            if (url) {
+                localStorage.setItem('webAppUrl', url);
+                saved = true;
+            }
+            
+            if (sheetId) {
+                localStorage.setItem('sheetId', sheetId);
+                SHEET_ID = sheetId;
+                saved = true;
+            }
+            
+            if (saved) {
+                document.getElementById('savedStatus').style.display = 'inline';
+                setTimeout(() => document.getElementById('savedStatus').style.display = 'none', 3000);
+            } else {
+                alert('Masukkan Web App URL atau Sheet ID!');
+            }
+        }
+
+        function getSheetId() {
+            const input = document.getElementById('sheetIdInput').value.trim();
+            return input || SHEET_ID || DEFAULT_SHEET_ID;
+        }
+
+        // ============================================
+        // DRAG & DROP SETUP
+        // ============================================
+        function setupDragDrop() {
+            ['grab', 'jc', 'hd'].forEach(type => {
+                const area = document.getElementById(type + 'UploadArea');
+                
+                area.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    area.classList.add('dragover');
+                });
+                
+                area.addEventListener('dragleave', () => {
+                    area.classList.remove('dragover');
+                });
+                
+                area.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    area.classList.remove('dragover');
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        handleInvoiceFile(files[0], type);
+                    }
+                });
+            });
+        }
+
+        // ============================================
+        // KODE HP LOADER
+        // ============================================
+        async function loadKodeHPData() {
+            try {
+                const response = await fetch(KODE_HP_CSV_URL);
+                const csvText = await response.text();
+                const rows = csvText.trim().split('\n').map(row => row.split(',').map(cell => cell.trim()));
+                
+                kodeHPData = {};
+                for (let i = 1; i < rows.length; i++) {
+                    const row = rows[i];
+                    if (row.length < 2) continue;
+                    const kota = row[0];
+                    const kode = row[1];
+                    if (!kota || !kode) continue;
+                    const kotaKey = kota.trim();
+                    if (!kodeHPData[kotaKey]) kodeHPData[kotaKey] = [];
+                    kodeHPData[kotaKey].push(kode);
+                }
+            } catch (e) {
+                console.error('Gagal load Kode HP:', e);
+                kodeHPData = {
+                    'Jakarta': ['1a','1b','1c','2a','2b'],
+                    'Medan': ['3a','3b','4a'],
+                    'Bandung': ['5a','5b','6a'],
+                    'Yogyakarta': ['7a','7b'],
+                    'Semarang': ['8a','8b','9a'],
+                    'Palembang': ['10a','10b'],
+                    'Surabaya': ['11a','11b','12a'],
+                    'Makassar': ['13a','13b'],
+                    'Bali': ['14a','14b','15a']
+                };
+            }
+        }
+
+        // ============================================
+        // KOTA & KODE HP
+        // ============================================
+        function onKotaChange() {
+            const kota = document.getElementById('kotaInput').value;
+            const phoneSelect = document.getElementById('phoneCode');
+            
+            phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
+            phoneSelect.disabled = !kota;
+            
+            if (!kota) {
+                document.getElementById('saldoDisplay').style.display = 'none';
+                return;
+            }
+            
+            const kodes = kodeHPData[kota] || [];
+            kodes.forEach(kode => {
+                const opt = document.createElement('option');
+                opt.value = kode;
+                opt.textContent = kode;
+                phoneSelect.appendChild(opt);
+            });
+            
+            document.getElementById('saldoDisplay').style.display = 'none';
+        }
+
+        // ============================================
+        // FETCH LAST DATA
+        // ============================================
+        async function fetchLastData() {
+            const phoneCode = document.getElementById('phoneCode').value;
+            const kota = document.getElementById('kotaInput').value;
+            
+            if (!phoneCode || !kota) {
+                document.getElementById('saldoDisplay').style.display = 'none';
+                return;
+            }
+
+            const webAppUrl = localStorage.getItem('webAppUrl');
+            if (!webAppUrl) return;
+
+            try {
+                const response = await fetch(
+                    `${webAppUrl}?action=getLast&phoneCode=${encodeURIComponent(phoneCode)}&kota=${encodeURIComponent(kota)}`
+                );
+                const result = await response.json();
+                
+                if (result.success && result.data) {
+                    const d = result.data;
+                    document.getElementById('lastPhoneCode').textContent = phoneCode;
+                    document.getElementById('lastKota').textContent = kota;
+                    document.getElementById('lastGrabBalance').textContent = 'Rp' + (d.grabEnding||0).toLocaleString('id-ID');
+                    document.getElementById('lastJcBalance').textContent = 'Rp' + (d.jcEnding||0).toLocaleString('id-ID');
+                    document.getElementById('lastHdBalance').textContent = 'Rp' + (d.hdEnding||0).toLocaleString('id-ID');
+                    
+                    data.grab.saldoAwal = parseFloat(d.grabEnding) || 0;
+                    data.jc.saldoAwal = parseFloat(d.jcEnding) || 0;
+                    data.hd.saldoAwal = parseFloat(d.hdEnding) || 0;
+                } else {
+                    document.getElementById('lastPhoneCode').textContent = phoneCode;
+                    document.getElementById('lastKota').textContent = kota + ' (Baru)';
+                    document.getElementById('lastGrabBalance').textContent = 'Rp0';
+                    document.getElementById('lastJcBalance').textContent = 'Rp0';
+                    document.getElementById('lastHdBalance').textContent = 'Rp0';
+                    
+                    data.grab.saldoAwal = 0;
+                    data.jc.saldoAwal = 0;
+                    data.hd.saldoAwal = 0;
+                }
+                
+                updateSaldoDisplay();
+                updateCalculationSummary();
+                document.getElementById('saldoDisplay').style.display = 'block';
+                
+            } catch (e) {
+                console.error('Gagal ambil data:', e);
+            }
+        }
+
+        function updateSaldoDisplay() {
+            document.getElementById('grabSaldoAwal').textContent = 'Rp' + data.grab.saldoAwal.toLocaleString('id-ID');
+            document.getElementById('jcSaldoAwal').textContent = 'Rp' + data.jc.saldoAwal.toLocaleString('id-ID');
+            document.getElementById('hdSaldoAwal').textContent = 'Rp' + data.hd.saldoAwal.toLocaleString('id-ID');
+        }
+
+        function calculateSaldo(type) {
+            data[type].topUp = parseFloat(document.getElementById(type + 'TopUp').value) || 0;
+            updateCalculationSummary();
+        }
+
+        // ============================================
+        // WEB APP URL
+        // ============================================
+        function saveUrl() {
+            const url = document.getElementById('webAppUrl').value;
+            if (!url) { alert('Masukkan Web App URL!'); return; }
+            localStorage.setItem('webAppUrl', url);
+            document.getElementById('savedStatus').style.display = 'inline';
+            setTimeout(() => document.getElementById('savedStatus').style.display = 'none', 3000);
+        }
+
+        function openSheet() {
+            const sheetId = getSheetId();
+            window.open(`https://docs.google.com/spreadsheets/d/${sheetId}/edit`, '_blank');
+        }
+
+        // ============================================
+        // TRIGGER UPLOAD
+        // ============================================
+        function triggerInvoiceUpload(type) {
+            document.getElementById(type + 'Input').click();
+        }
+
+        // ============================================
+        // HANDLE INVOICE UPLOAD (MAIN FUNCTION)
+        // ============================================
+        function handleInvoiceUpload(input, type) {
+            const file = input.files[0];
+            if (!file) return;
+            handleInvoiceFile(file, type);
+            input.value = ''; // Reset untuk bisa upload file sama lagi
+        }
+
+        async function handleInvoiceFile(file, type) {
+            // 1. VALIDASI FILE
+            if (!validateFile(file, type)) return;
+
+            // 2. SHOW LOADING
+            showUploadLoading(type, true);
+            updateValidationBadge(type, 'checking', '⏳ Memvalidasi...');
+
+            try {
+                // 3. OCR RECOGNIZE
+                const { data: { text } } = await Tesseract.recognize(file, 'ind+eng', {
+                    logger: m => updateProgress(type, m)
+                });
+
+                console.log(`OCR ${type}:`, text);
+
+                // 4. STRICT VALIDATION
+                const validation = validateInvoiceStrict(text, type);
+                
+                if (!validation.pass) {
+                    showUploadLoading(type, false);
+                    updateValidationBadge(type, 'invalid', '❌ Format salah!');
+                    showValidationError(validation, type);
+                    return;
+                }
+
+                // 5. EXTRACT AMOUNT
+                const amount = extractFinalAmount(text);
+                
+                if (amount === 0) {
+                    showUploadLoading(type, false);
+                    updateValidationBadge(type, 'invalid', '❌ Nominal tidak ditemukan!');
+                    alert('❌ Tidak dapat membaca nominal dari invoice!\n\nPastikan invoice jelas dan terbaca.');
+                    return;
+                }
+
+                // 6. SUCCESS - ADD INVOICE
+                const invoiceId = ++invoiceIdCounter;
+                data[type].invoices.push({
+                    id: invoiceId,
+                    amount: amount,
+                    file: file,
+                    isExtra: false
+                });
+
+                // 7. UPDATE UI
+                addInvoiceToUI(type, invoiceId, amount, file, false);
+                updateTotalDisplay(type);
+                updateValidationBadge(type, 'valid', '✓ Valid');
+                
+                // Update badge
+                updateCardBadge(type);
+
+                // 8. UPDATE CALCULATION
+                updateCalculationSummary();
+
+                showUploadLoading(type, false);
+
+            } catch (err) {
+                console.error('OCR Error:', err);
+                showUploadLoading(type, false);
+                updateValidationBadge(type, 'invalid', '❌ Error OCR');
+                alert('❌ Gagal membaca gambar: ' + err.message);
+            }
+        }
+
+        // ============================================
+        // INVOICE EKSTRA (TANPA STRICT VALIDATION)
+        // ============================================
+        function addExtraInvoice(type) {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.style.display = 'none';
+            input.onchange = function() {
+                handleExtraFile(this, type);
+            };
+            document.body.appendChild(input);
+            input.click();
+            document.body.removeChild(input);
+        }
+
+        async function handleExtraFile(input, type) {
+            const file = input.files[0];
+            if (!file) return;
+
+            // Validasi file dasar
+            if (!validateFile(file, type)) return;
+
+            // OCR langsung tanpa strict validation
+            try {
+                const { data: { text } } = await Tesseract.recognize(file, 'ind+eng');
+                console.log(`OCR Extra ${type}:`, text);
+
+                const amount = extractFinalAmount(text);
+
+                if (amount === 0) {
+                    alert('❌ Tidak dapat membaca nominal dari invoice ekstra!\n\nPastikan invoice jelas dan terbaca.');
+                    return;
+                }
+
+                // Tambahkan ke invoices array sebagai extra
+                const invoiceId = ++invoiceIdCounter;
+                data[type].invoices.push({
+                    id: invoiceId,
+                    amount: amount,
+                    file: file,
+                    isExtra: true  // tandai sebagai invoice ekstra
+                });
+
+                // Update UI dengan tanda extra
+                addInvoiceToUI(type, invoiceId, amount, file, true);
+                updateTotalDisplay(type);
+                updateCardBadge(type);
+                updateCalculationSummary();
+
+                // Notifikasi ringan
+                const badge = document.getElementById(type + 'ValidationBadge');
+                badge.textContent = `✓ ${data[type].invoices.length} invoice total (${countExtraInvoices(type)} extra)`;
+                badge.className = 'validation-badge valid';
+                badge.style.display = 'inline-flex';
+
+            } catch (err) {
+                console.error('OCR Extra Error:', err);
+                alert('❌ Gagal membaca invoice ekstra: ' + err.message);
+            }
+        }
+
+        function countExtraInvoices(type) {
+            return data[type].invoices.filter(inv => inv.isExtra).length;
+        }
+
+        // ============================================
+        // FILE VALIDATION
+        // ============================================
+        function validateFile(file, type) {
+            // Cek tipe file
+            const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+            if (!validTypes.includes(file.type)) {
+                alert('❌ Format file tidak didukung!\n\nHanya menerima: JPG, JPEG, PNG, WEBP');
+                return false;
+            }
+
+            // Cek ukuran (max 5MB)
+            const maxSize = 5 * 1024 * 1024; // 5MB
+            if (file.size > maxSize) {
+                alert('❌ File terlalu besar!\n\nMaksimal 5MB. Ukuran file: ' + (file.size/1024/1024).toFixed(2) + ' MB');
+                return false;
+            }
+
+            // Cek ukuran minimal (100KB - terlalu kecil blur)
+            const minSize = 50 * 1024; // 50KB
+            if (file.size < minSize) {
+                alert('⚠️ File terlalu kecil!\n\nMungkin blur/tidak jelas. Ukuran: ' + (file.size/1024).toFixed(0) + ' KB');
+                // Warning tapi tetap lanjut
+            }
+
+            return true;
+        }
+
+        // ============================================
+        // STRICT INVOICE VALIDATION
+        // ============================================
+        function validateInvoiceStrict(text, type) {
+            const lowerText = text.toLowerCase();
+            const template = TEMPLATES[type];
+            
+            let matched = [];
+            let missing = [];
+            
+            // Cek required keywords
+            for (let keyword of template.required) {
+                if (lowerText.includes(keyword.toLowerCase())) {
+                    matched.push(keyword);
+                } else {
+                    missing.push(keyword);
+                }
+            }
+            
+            // Cek brand keywords
+            let brandMatched = false;
+            for (let keyword of template.brandKeywords) {
+                if (lowerText.includes(keyword.toLowerCase())) {
+                    brandMatched = true;
+                    break;
+                }
+            }
+            
+            // Cek optional (bonus)
+            let optionalMatched = [];
+            for (let keyword of template.optional) {
+                if (lowerText.includes(keyword.toLowerCase())) {
+                    optionalMatched.push(keyword);
+                }
+            }
+            
+            // STRICT: Harus pass minimal required DAN brand
+            const pass = matched.length >= template.minMatch && brandMatched;
+            
+            return {
+                pass: pass,
+                matched: matched,
+                missing: missing,
+                brandMatched: brandMatched,
+                optionalMatched: optionalMatched,
+                score: matched.length + (optionalMatched.length * 0.5)
+            };
+        }
+
+        // ============================================
+        // SHOW VALIDATION ERROR
+        // ============================================
+        function showValidationError(result, type) {
+            const names = { grab: 'Grab', jc: 'JC/GoFood', hd: 'HD/ShopeeFood' };
+            const cardNames = { grab: 'Grab', jc: 'JC', hd: 'HD' };
+            
+            let msg = `❌ INVOICE ${names[type].toUpperCase()} TIDAK VALID!\n\n`;
+            
+            if (!result.brandMatched) {
+                msg += `🚫 Brand tidak cocok!\nHarusnya invoice ${names[type]}\n\n`;
+            }
+            
+            msg += `❌ Missing (${result.missing.length}): ${result.missing.join(', ')}\n`;
+            msg += `✓ Found (${result.matched.length}): ${result.matched.join(', ')}\n`;
+            
+            if (result.optionalMatched.length > 0) {
+                msg += `✓ Optional: ${result.optionalMatched.join(', ')}\n`;
+            }
+            
+            msg += `\nMinimal ${TEMPLATES[type].minMatch} keyword wajib + brand cocok!`;
+            
+            // Blink card
+            const card = document.getElementById(type + 'Card');
+            card.classList.add('error-blink');
+            setTimeout(() => card.classList.remove('error-blink'), 3000);
+            
+            alert(msg);
+        }
+
+        // ============================================
+        // UI HELPERS
+        // ============================================
+        function showUploadLoading(type, show) {
+            const loading = document.getElementById(type + 'UploadLoading');
+            const area = document.getElementById(type + 'UploadArea');
+            
+            if (show) {
+                loading.classList.add('show');
+                area.classList.add('uploading');
+                updateProgress(type, { status: 'recognizing text', progress: 0 });
+            } else {
+                loading.classList.remove('show');
+                area.classList.remove('uploading');
+            }
+        }
+
+        function updateProgress(type, message) {
+            const fill = document.getElementById(type + 'ProgressFill');
+            if (message.status === 'recognizing text') {
+                const pct = Math.round(message.progress * 100);
+                fill.style.width = pct + '%';
+            }
+        }
+
+        function updateValidationBadge(type, status, text) {
+            const badge = document.getElementById(type + 'ValidationBadge');
+            badge.textContent = text;
+            badge.style.display = 'inline-flex';
+            badge.className = 'validation-badge ' + status;
+        }
+
+        // ============================================
+        // ADD INVOICE TO UI
+        // ============================================
+        function addInvoiceToUI(type, id, amount, file, isExtra) {
+            // Gallery preview
+            const gallery = document.getElementById(type + 'PreviewGallery');
+            const item = document.createElement('div');
+            item.className = 'preview-item';
+            item.id = `preview-${type}-${id}`;
+            item.innerHTML = `
+                <div class="preview-number ${isExtra ? 'extra' : ''}">${data[type].invoices.length}</div>
+                <img src="${URL.createObjectURL(file)}" alt="Invoice">
+                <div class="preview-amount ${isExtra ? 'extra' : ''}">Rp${amount.toLocaleString('id-ID')}</div>
+                <button class="preview-remove" onclick="removeInvoice('${type}', ${id})">×</button>
+            `;
+            gallery.appendChild(item);
+
+            // List
+            const list = document.getElementById(type + 'InvoiceList');
+            const listItem = document.createElement('div');
+            listItem.className = 'invoice-item ' + (isExtra ? 'extra' : '');
+            listItem.id = `invoice-${type}-${id}`;
+            listItem.innerHTML = `
+                <div class="invoice-info">
+                    <div class="invoice-number ${isExtra ? 'extra' : ''}">${data[type].invoices.length}</div>
+                    <span>${isExtra ? 'Extra #' : 'Invoice #'}${data[type].invoices.length}</span>
+                </div>
+                <div class="invoice-amount ${isExtra ? 'extra' : ''}">Rp${amount.toLocaleString('id-ID')}</div>
+                <button class="invoice-remove" onclick="removeInvoice('${type}', ${id})">Hapus</button>
+            `;
+            list.appendChild(listItem);
+        }
+
+        // ============================================
+        // UPDATE TOTAL DISPLAY
+        // ============================================
+        function updateTotalDisplay(type) {
+            const invoices = data[type].invoices;
+            const total = invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const extraCount = invoices.filter(inv => inv.isExtra).length;
+            
+            const display = document.getElementById(type + 'TotalDisplay');
+            const value = document.getElementById(type + 'TotalValue');
+            const count = document.getElementById(type + 'TotalCount');
+            
+            if (invoices.length > 0) {
+                display.style.display = 'block';
+                value.textContent = 'Rp' + total.toLocaleString('id-ID');
+                let countText = invoices.length + ' invoice' + (invoices.length > 1 ? 's' : '');
+                if (extraCount > 0) {
+                    countText += ` (${extraCount} extra)`;
+                }
+                count.textContent = countText;
+            } else {
+                display.style.display = 'none';
+            }
+        }
+
+        // ============================================
+        // REMOVE INVOICE
+        // ============================================
+        function removeInvoice(type, id) {
+            const idx = data[type].invoices.findIndex(inv => inv.id === id);
+            if (idx === -1) return;
+            
+            data[type].invoices.splice(idx, 1);
+            
+            // Remove from UI
+            const preview = document.getElementById(`preview-${type}-${id}`);
+            const listItem = document.getElementById(`invoice-${type}-${id}`);
+            if (preview) preview.remove();
+            if (listItem) listItem.remove();
+            
+            // Renumber
+            renumberInvoices(type);
+            
+            // Update
+            updateTotalDisplay(type);
+            updateCardBadge(type);
+            updateCalculationSummary();
+        }
+
+        function renumberInvoices(type) {
+            const items = document.querySelectorAll(`#${type}InvoiceList .invoice-item`);
+            const previews = document.querySelectorAll(`#${type}PreviewGallery .preview-item`);
+            
+            items.forEach((item, i) => {
+                const isExtra = data[type].invoices[i] && data[type].invoices[i].isExtra;
+                item.querySelector('.invoice-number').textContent = i + 1;
+                item.querySelector('span').textContent = (isExtra ? 'Extra #' : 'Invoice #') + (i + 1);
+            });
+            
+            previews.forEach((preview, i) => {
+                preview.querySelector('.preview-number').textContent = i + 1;
+            });
+        }
+
+        // ============================================
+        // CARD BADGE
+        // ============================================
+        function updateCardBadge(type) {
+            const badge = document.getElementById(type + 'Badge');
+            const invoices = data[type].invoices;
+            const hasInvoice = invoices.length > 0;
+            const hasBalance = data[type].balanceUploaded;
+            const extraCount = invoices.filter(inv => inv.isExtra).length;
+            
+            if (hasInvoice && hasBalance) {
+                let text = `✓ ${invoices.length} Invoice + Balance`;
+                if (extraCount > 0) text += ` (${extraCount}E)`;
+                badge.textContent = text;
+                badge.className = 'completed-badge';
+            } else if (hasInvoice) {
+                let text = `${invoices.length} Invoice`;
+                if (extraCount > 0) text += ` (${extraCount}E)`;
+                badge.textContent = text;
+                badge.className = 'completed-badge';
+            } else {
+                badge.textContent = 'WAJIB';
+                badge.className = 'required-badge';
+            }
+        }
+
+        // ============================================
+        // EXTRACT AMOUNT
+        // ============================================
+        function extractFinalAmount(text) {
+            const lines = text.split('\n').reverse();
+            
+            for (let line of lines) {
+                const matches = line.match(/Rp\.?\s*([\d.,]+)/g);
+                if (matches && matches.length > 0) {
+                    const lastMatch = matches[matches.length - 1];
+                    const numMatch = lastMatch.match(/Rp\.?\s*([\d.,]+)/);
+                    if (numMatch) {
+                        let numStr = numMatch[1].replace(/\./g, '').replace(/,/g, '');
+                        let num = parseInt(numStr);
+                        if (!isNaN(num) && num > 0) return num;
+                    }
+                }
+            }
+            
+            const allMatches = text.match(/Rp\.?\s*([\d.,]+)/g);
+            if (allMatches && allMatches.length > 0) {
+                const lastMatch = allMatches[allMatches.length - 1];
+                const numMatch = lastMatch.match(/Rp\.?\s*([\d.,]+)/);
+                if (numMatch) {
+                    let numStr = numMatch[1].replace(/\./g, '').replace(/,/g, '');
+                    let num = parseInt(numStr);
+                    if (!isNaN(num) && num > 0) return num;
+                }
+            }
+            
+            return 0;
+        }
+
+        // ============================================
+        // BALANCE HANDLER
+        // ============================================
+        function handleBalanceFile(input, type) {
+            const file = input.files ? input.files[0] : input.target.files[0];
+            if (!file) return;
+
+            if (!validateFile(file, type + 'Balance')) return;
+
+            const preview = document.getElementById(type + 'BalancePreview');
+            const result = document.getElementById(type + 'BalanceResult');
+
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = 'block';
+            result.classList.remove('show');
+
+            Tesseract.recognize(file, 'ind+eng').then(({ data: { text } }) => {
+                console.log(`OCR Balance ${type}:`, text);
+                
+                const detectedBrand = detectBrand(text, BALANCE_BRANDS);
+                
+                if (detectedBrand && balanceToCard[detectedBrand] !== type) {
+                    alert(`❌ BRAND SALAH!\nTerdeteksi: ${detectedBrand.toUpperCase()}\nHarusnya: ${type.toUpperCase()}`);
+                    preview.style.display = 'none';
+                    input.value = '';
+                    return;
+                }
+                
+                let amount = extractBalanceAmount(text, type);
+                
+                data[type].endingBalance = amount;
+                data[type].balanceUploaded = true;
+                
+                document.getElementById(type + 'BalanceAmount').textContent = 'Rp' + amount.toLocaleString('id-ID');
+                document.getElementById(type + 'BalanceManual').value = amount;
+                result.classList.add('show');
+                
+                updateCardBadge(type);
+                updateCalculationSummary();
+            });
+        }
+
+        function detectBrand(text, brandRules) {
+            const lowerText = text.toLowerCase();
+            for (let [key, keywords] of Object.entries(brandRules)) {
+                if (keywords.some(k => lowerText.includes(k.toLowerCase()))) return key;
+            }
+            return null;
+        }
+
+        function extractBalanceAmount(text, type) {
+            let amount = 0;
+            
+            if (type === 'jc') {
+                const match = text.match(/Saldo\s*kamu\s*Rp\.?\s*([\d.,]+)/i);
+                if (match) amount = parseInt(match[1].replace(/\./g, '').replace(/,/g, ''));
+            } else if (type === 'hd') {
+                const match = text.match(/Rp\s+([\d.,]+)/);
+                if (match) amount = parseInt(match[1].replace(/\./g, '').replace(/,/g, ''));
+            } else if (type === 'grab') {
+                const match = text.match(/OVO\s*Rp\.?\s*([\d.,]+)/i);
+                if (match) amount = parseInt(match[1].replace(/\./g, '').replace(/,/g, ''));
+            }
+            
+            if (amount === 0) {
+                const matches = text.match(/Rp\.?\s*([\d.,]+)/g);
+                if (matches) {
+                    const nums = matches.map(m => {
+                        const n = m.match(/Rp\.?\s*([\d.,]+)/);
+                        return n ? parseInt(n[1].replace(/\./g, '').replace(/,/g, '')) : 0;
+                    }).filter(n => n > 0);
+                    if (nums.length > 0) amount = Math.max(...nums);
+                }
+            }
+            
+            return amount;
+        }
+
+        function manualBalanceOverride(type) {
+            const val = parseInt(document.getElementById(type + 'BalanceManual').value) || 0;
+            data[type].endingBalance = val;
+            document.getElementById(type + 'BalanceAmount').textContent = 'Rp' + val.toLocaleString('id-ID');
+            updateCalculationSummary();
+        }
+
+        // ============================================
+        // CALCULATION SUMMARY
+        // ============================================
+        function updateCalculationSummary() {
+            const grabTotal = data.grab.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const jcTotal = data.jc.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const hdTotal = data.hd.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+
+            const grabExpected = data.grab.saldoAwal + data.grab.topUp - grabTotal;
+            const jcExpected = data.jc.saldoAwal + data.jc.topUp - jcTotal;
+            const hdExpected = data.hd.saldoAwal + data.hd.topUp - hdTotal;
+
+            const grabDiff = Math.abs(grabExpected - data.grab.endingBalance);
+            const jcDiff = Math.abs(jcExpected - data.jc.endingBalance);
+            const hdDiff = Math.abs(hdExpected - data.hd.endingBalance);
+
+            document.getElementById('grabCalcSummary').textContent = 
+                `${data.grab.saldoAwal.toLocaleString('id-ID')} + ${data.grab.topUp.toLocaleString('id-ID')} - ${grabTotal.toLocaleString('id-ID')} = ${grabExpected.toLocaleString('id-ID')} (Upload: ${data.grab.endingBalance.toLocaleString('id-ID')})`;
+            document.getElementById('grabCalcSummary').className = grabDiff <= 1000 ? 'match' : 'mismatch';
+
+            document.getElementById('jcCalcSummary').textContent = 
+                `${data.jc.saldoAwal.toLocaleString('id-ID')} + ${data.jc.topUp.toLocaleString('id-ID')} - ${jcTotal.toLocaleString('id-ID')} = ${jcExpected.toLocaleString('id-ID')} (Upload: ${data.jc.endingBalance.toLocaleString('id-ID')})`;
+            document.getElementById('jcCalcSummary').className = jcDiff <= 1000 ? 'match' : 'mismatch';
+
+            document.getElementById('hdCalcSummary').textContent = 
+                `${data.hd.saldoAwal.toLocaleString('id-ID')} + ${data.hd.topUp.toLocaleString('id-ID')} - ${hdTotal.toLocaleString('id-ID')} = ${hdExpected.toLocaleString('id-ID')} (Upload: ${data.hd.endingBalance.toLocaleString('id-ID')})`;
+            document.getElementById('hdCalcSummary').className = hdDiff <= 1000 ? 'match' : 'mismatch';
+
+            const allValid = grabDiff <= 1000 && jcDiff <= 1000 && hdDiff <= 1000;
+            const allUploaded = data.grab.invoices.length > 0 && data.jc.invoices.length > 0 && data.hd.invoices.length > 0 &&
+                               data.grab.balanceUploaded && data.jc.balanceUploaded && data.hd.balanceUploaded;
+            
+            const statusEl = document.getElementById('validationStatus');
+            
+            if (allValid && allUploaded) {
+                statusEl.textContent = '✅ VALID - Siap Submit';
+                statusEl.className = 'match';
+                document.getElementById('validationBox').classList.remove('show');
+            } else {
+                statusEl.textContent = '❌ BELUM VALID';
+                statusEl.className = 'mismatch';
+            }
+        }
+
+        // ============================================
+        // VALIDATE BEFORE SUBMIT
+        // ============================================
+        function validateBeforeSubmit() {
+            const grabTotal = data.grab.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const jcTotal = data.jc.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const hdTotal = data.hd.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+
+            const grabExpected = data.grab.saldoAwal + data.grab.topUp - grabTotal;
+            const jcExpected = data.jc.saldoAwal + data.jc.topUp - jcTotal;
+            const hdExpected = data.hd.saldoAwal + data.hd.topUp - hdTotal;
+
+            const tolerance = 1000;
+            let errors = [];
+
+            const kota = document.getElementById('kotaInput').value;
+            const phoneCode = document.getElementById('phoneCode').value;
+            
+            if (!kota) errors.push('❌ Kota belum dipilih');
+            if (!phoneCode) errors.push('❌ Kode Handphone belum dipilih');
+
+            if (data.grab.invoices.length === 0) errors.push('❌ Invoice Grab belum diupload');
+            if (data.jc.invoices.length === 0) errors.push('❌ Invoice JC/GoFood belum diupload');
+            if (data.hd.invoices.length === 0) errors.push('❌ Invoice HD/ShopeeFood belum diupload');
+            if (!data.grab.balanceUploaded) errors.push('❌ Ending Balance Grab/OVO belum diupload');
+            if (!data.jc.balanceUploaded) errors.push('❌ Ending Balance JC/GoPay belum diupload');
+            if (!data.hd.balanceUploaded) errors.push('❌ Ending Balance HD/ShopeePay belum diupload');
+
+            if (Math.abs(grabExpected - data.grab.endingBalance) > tolerance) {
+                errors.push(`❌ Grab: Perhitungan tidak cocok`);
+                document.getElementById('grabCard').classList.add('error-blink');
+            } else document.getElementById('grabCard').classList.remove('error-blink');
+
+            if (Math.abs(jcExpected - data.jc.endingBalance) > tolerance) {
+                errors.push(`❌ JC: Perhitungan tidak cocok`);
+                document.getElementById('jcCard').classList.add('error-blink');
+            } else document.getElementById('jcCard').classList.remove('error-blink');
+
+            if (Math.abs(hdExpected - data.hd.endingBalance) > tolerance) {
+                errors.push(`❌ HD: Perhitungan tidak cocok`);
+                document.getElementById('hdCard').classList.add('error-blink');
+            } else document.getElementById('hdCard').classList.remove('error-blink');
+
+            if (errors.length > 0) {
+                const box = document.getElementById('validationBox');
+                document.getElementById('validationMessage').innerHTML = errors.join('<br>');
+                box.classList.add('show');
+                box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return false;
+            }
+
+            document.getElementById('validationBox').classList.remove('show');
+            ['grab', 'jc', 'hd'].forEach(t => document.getElementById(t + 'Card').classList.remove('error-blink'));
+            
+            return true;
+        }
+
+        // ============================================
+        // SUBMIT DATA
+        // ============================================
+        function submitData() {
+            if (!validateBeforeSubmit()) return;
+
+            const kota = document.getElementById('kotaInput').value;
+            if (!kota) { alert('Pilih kota!'); return; }
+
+            const webAppUrl = localStorage.getItem('webAppUrl');
+            if (!webAppUrl) { alert('Simpan Web App URL!'); return; }
+
+            showProcessing('🚀 Mengirim Data...', 'Mohon tunggu, data sedang diproses');
+
+            const grabTotal = data.grab.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const jcTotal = data.jc.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const hdTotal = data.hd.invoices.reduce((sum, inv) => sum + inv.amount, 0);
+
+            const payload = {
+                timestamp: new Date().toLocaleString('id-ID'),
+                adminName: document.getElementById('adminName').value || 'Admin',
+                date: document.getElementById('dateInput').value,
+                phoneCode: document.getElementById('phoneCode').value,
+                kota: kota,
+                
+                grabSaldoAwal: data.grab.saldoAwal + data.grab.topUp,
+                grabTotalUsage: grabTotal,
+                grabEndingBalance: data.grab.endingBalance,
+                
+                jcSaldoAwal: data.jc.saldoAwal + data.jc.topUp,
+                jcTotalUsage: jcTotal,
+                jcEndingBalance: data.jc.endingBalance,
+                
+                hdSaldoAwal: data.hd.saldoAwal + data.hd.topUp,
+                hdTotalUsage: hdTotal,
+                hdEndingBalance: data.hd.endingBalance,
+                
+                remarks: document.getElementById('remarks').value || 'Food',
+                project: document.getElementById('project').value || ''
+            };
+
+            const formData = new FormData();
+            Object.keys(payload).forEach(key => formData.append(key, payload[key]));
+
+            const controller = new AbortController();
+            setTimeout(() => controller.abort(), 45000);
+
+            fetch(webAppUrl, {
+                method: 'POST',
+                body: formData,
+                signal: controller.signal
+            })
+            .then(r => r.json())
+            .then(result => {
+                hideProcessing();
+                if (result.result === 'success') {
+                    document.getElementById('successMsg').innerHTML = 
+                        `✅ Data berhasil dikirim ke sheet <strong>${kota}</strong>!<br><small>Row: ${result.row}</small><br><a href="#" onclick="openSheet()" style="color:#155724;font-weight:bold;">📊 Buka Sheet</a>`;
+                    document.getElementById('successMsg').style.display = 'block';
+                } else {
+                    document.getElementById('errorMsg').textContent = '❌ ' + (result.error || 'Gagal');
+                    document.getElementById('errorMsg').style.display = 'block';
+                }
+            })
+            .catch(err => {
+                hideProcessing();
+                document.getElementById('errorMsg').textContent = '❌ Error: ' + err.message;
+                document.getElementById('errorMsg').style.display = 'block';
+            });
+        }
+
+        // ============================================
+        // PROCESSING OVERLAY
+        // ============================================
+        function showProcessing(title, text) {
+            document.getElementById('processingTitle').textContent = title;
+            document.getElementById('processingText').textContent = text;
+            document.getElementById('processingOverlay').classList.add('show');
+            document.body.classList.add('processing');
+        }
+
+        function hideProcessing() {
+            document.getElementById('processingOverlay').classList.remove('show');
+            document.body.classList.remove('processing');
+        }
+    </script>
+</body>
+</html>
