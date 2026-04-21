@@ -1121,8 +1121,6 @@
         // ============================================
         const DEFAULT_SHEET_ID = '14efH9--_6dN7ZL3xb8AztvM8AK2HYg-qCkI062evHx8';
         let SHEET_ID = DEFAULT_SHEET_ID;
-
-        const KODE_HP_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTlwsCi2LHpqM0OYKp0ydkacULQsAAr1kG4Ph2hR3RvkRhbxmCTecXai2eGFwbUmxLFuJhzal8XgSQr/pub?gid=0&single=true&output=csv';
         let kodeHPData = {};
 
         // ============================================
@@ -1161,33 +1159,31 @@
         // WINDOW ONLOAD
         // ============================================
         window.onload = function() {
-            loadKodeHPData();
-            document.getElementById('dateInput').valueAsDate = new Date();
-            
-            // Load saved settings
-            const savedUrl = localStorage.getItem('webAppUrl');
-            const savedSheetId = localStorage.getItem('sheetId');
-            
-            if (savedUrl) {
-                document.getElementById('webAppUrl').value = savedUrl;
-            }
-            if (savedSheetId) {
-                document.getElementById('sheetIdInput').value = savedSheetId;
-                SHEET_ID = savedSheetId;
-            } else {
-                // Set default sheet ID
-                document.getElementById('sheetIdInput').value = DEFAULT_SHEET_ID;
-                SHEET_ID = DEFAULT_SHEET_ID;
-            }
-            
-            if (savedUrl || savedSheetId) {
-                document.getElementById('savedStatus').style.display = 'inline';
-                setTimeout(() => document.getElementById('savedStatus').style.display = 'none', 2000);
-            }
-
-            // Setup drag & drop
-            setupDragDrop();
-        };
+    console.log('Window loaded');
+    
+    // Load settings dulu
+    const savedUrl = localStorage.getItem('webAppUrl');
+    const savedSheetId = localStorage.getItem('sheetId');
+    
+    if (savedUrl) {
+        document.getElementById('webAppUrl').value = savedUrl;
+    }
+    if (savedSheetId) {
+        document.getElementById('sheetIdInput').value = savedSheetId;
+        SHEET_ID = savedSheetId;
+    } else {
+        document.getElementById('sheetIdInput').value = DEFAULT_SHEET_ID;
+        SHEET_ID = DEFAULT_SHEET_ID;
+    }
+    
+    document.getElementById('dateInput').valueAsDate = new Date();
+    
+    // Setup drag & drop
+    setupDragDrop();
+    
+    // Load Kode HP (sekarang via Apps Script)
+    loadKodeHPData();
+};
 
         // ============================================
         // SETTINGS (URL + SHEET ID)
@@ -1252,81 +1248,117 @@
         // ============================================
         // KODE HP LOADER
         // ============================================
-        async function loadKodeHPData() {
-            try {
-                const response = await fetch(KODE_HP_CSV_URL);
-                const csvText = await response.text();
-                const rows = csvText.trim().split(/\r?\n/).map(row => {
-    // Handle quotes sederhana
-    const cells = [];
-    let cell = '';
-    let inQuotes = false;
-    for (let char of row) {
-        if (char === '"') {
-            inQuotes = !inQuotes;
-        } else if (char === ',' && !inQuotes) {
-            cells.push(cell.trim());
-            cell = '';
-        } else {
-            cell += char;
-        }
+        // ============================================
+// KODE HP LOADER - VIA APPS SCRIPT (FIX CORS)
+// ============================================
+async function loadKodeHPData() {
+    // Ambil Web App URL dari localStorage atau input field
+    const webAppUrl = localStorage.getItem('webAppUrl') || document.getElementById('webAppUrl').value.trim();
+    
+    if (!webAppUrl) {
+        console.warn('Web App URL belum disimpan! Pakai fallback data.');
+        useFallbackData();
+        return;
     }
-    cells.push(cell.trim());
-    return cells;
-});
-                
-                kodeHPData = {};
-                for (let i = 1; i < rows.length; i++) {
-                    const row = rows[i];
-                    if (row.length < 2) continue;
-                    const kota = row[0];
-                    const kode = row[1];
-                    if (!kota || !kode) continue;
-                    const kotaKey = kota.trim();
-                    if (!kodeHPData[kotaKey]) kodeHPData[kotaKey] = [];
-                    kodeHPData[kotaKey].push(kode);
-                }
-            } catch (e) {
-                console.error('Gagal load Kode HP:', e);
-                kodeHPData = {
-                    'Jakarta': ['1a','1b','1c','2a','2b'],
-                    'Medan': ['3a','3b','4a'],
-                    'Bandung': ['5a','5b','6a'],
-                    'Yogyakarta': ['7a','7b'],
-                    'Semarang': ['8a','8b','9a'],
-                    'Palembang': ['10a','10b'],
-                    'Surabaya': ['11a','11b','12a'],
-                    'Makassar': ['13a','13b'],
-                    'Bali': ['14a','14b','15a']
-                };
-            }
+    
+    try {
+        console.log('Fetching KodeHP from:', webAppUrl + '?action=getKodeHP');
+        
+        const response = await fetch(webAppUrl + '?action=getKodeHP', {
+            method: 'GET',
+            // Jangan pakai mode: 'no-cors' karena kita perlu baca response!
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
+        
+        const result = await response.json();
+        console.log('Response:', result);
+        
+        if (result.success && result.data) {
+            kodeHPData = result.data;
+            console.log('KodeHP loaded:', kodeHPData);
+            
+            // Kalau kota sudah dipilih, populate ulang
+            const kota = document.getElementById('kotaInput').value;
+            if (kota) {
+                populatePhoneCodes(kota);
+            }
+        } else {
+            throw new Error(result.error || 'Data tidak valid');
+        }
+        
+    } catch (e) {
+        console.error('Gagal load Kode HP dari Apps Script:', e);
+        useFallbackData();
+    }
+}
+
+// ============================================
+// FALLBACK DATA (kalau semua gagal)
+// ============================================
+function useFallbackData() {
+    kodeHPData = {
+        'Jakarta': ['1a','1b','1c','2a','2b'],
+        'Medan': ['3a','3b','4a'],
+        'Bandung': ['5a','5b','6a'],
+        'Yogyakarta': ['7a','7b'],
+        'Semarang': ['8a','8b','9a'],
+        'Palembang': ['10a','10b'],
+        'Surabaya': ['11a','11b','12a'],
+        'Makassar': ['13a','13b'],
+        'Bali': ['14a','14b','15a']
+    };
+    console.log('Using fallback data');
+}
+
+// ============================================
+// POPULATE PHONE CODES (DIPISAH)
+// ============================================
+function populatePhoneCodes(kota) {
+    const phoneSelect = document.getElementById('phoneCode');
+    
+    // Clear existing options (kecuali placeholder)
+    phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
+    
+    const kodes = kodeHPData[kota] || [];
+    console.log(`Kota ${kota}:`, kodes);
+    
+    if (kodes.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '(Tidak ada data)';
+        phoneSelect.appendChild(opt);
+        return;
+    }
+    
+    kodes.forEach(kode => {
+        const opt = document.createElement('option');
+        opt.value = kode;
+        opt.textContent = kode;
+        phoneSelect.appendChild(opt);
+    });
+}
 
         // ============================================
         // KOTA & KODE HP
         // ============================================
         function onKotaChange() {
-            const kota = document.getElementById('kotaInput').value;
-            const phoneSelect = document.getElementById('phoneCode');
-            
-            phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
-            phoneSelect.disabled = !kota;
-            
-            if (!kota) {
-                document.getElementById('saldoDisplay').style.display = 'none';
-                return;
-            }
-            
-            const kodes = kodeHPData[kota] || [];
-            kodes.forEach(kode => {
-                const opt = document.createElement('option');
-                opt.value = kode;
-                opt.textContent = kode;
-                phoneSelect.appendChild(opt);
-            });
-            
-            document.getElementById('saldoDisplay').style.display = 'none';
-        }
+    const kota = document.getElementById('kotaInput').value;
+    const phoneSelect = document.getElementById('phoneCode');
+    
+    phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
+    phoneSelect.disabled = !kota;
+    
+    if (!kota) {
+        document.getElementById('saldoDisplay').style.display = 'none';
+        return;
+    }
+    
+    populatePhoneCodes(kota);
+    document.getElementById('saldoDisplay').style.display = 'none';
+}
 
         // ============================================
         // FETCH LAST DATA
