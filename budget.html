@@ -1246,53 +1246,77 @@
         }
 
         // ============================================
-        // KODE HP LOADER
-        // ============================================
-        // ============================================
-// KODE HP LOADER - VIA APPS SCRIPT (FIX CORS)
+// KODE HP LOADER - VIA GOOGLE VISUALIZATION API (NO CORS!)
 // ============================================
 async function loadKodeHPData() {
-    // Ambil Web App URL dari localStorage atau input field
-    const webAppUrl = localStorage.getItem('webAppUrl') || document.getElementById('webAppUrl').value.trim();
+    console.log('=== loadKodeHPData START ===');
     
-    if (!webAppUrl) {
-        console.warn('Web App URL belum disimpan! Pakai fallback data.');
-        useFallbackData();
-        return;
-    }
+    // Sheet ID dari input atau default
+    const sheetId = document.getElementById('sheetIdInput')?.value.trim() || SHEET_ID;
+    
+    // gviz endpoint - TIDAK KENA CORS!
+    const queryUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&sheet=KodeHP`;
+    
+    console.log('Fetching from gviz:', queryUrl);
     
     try {
-        console.log('Fetching KodeHP from:', webAppUrl + '?action=getKodeHP');
-        
-        const response = await fetch(webAppUrl + '?action=getKodeHP', {
-            method: 'GET',
-            // Jangan pakai mode: 'no-cors' karena kita perlu baca response!
-        });
+        const response = await fetch(queryUrl);
         
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            throw new Error(`HTTP ${response.status}`);
         }
         
-        const result = await response.json();
-        console.log('Response:', result);
+        const text = await response.text();
+        console.log('Response received, length:', text.length);
         
-        if (result.success && result.data) {
-            kodeHPData = result.data;
-            console.log('KodeHP loaded:', kodeHPData);
+        // Parse JSONP: google.visualization.Query.setResponse({...});
+        const match = text.match(/google\.visualization\.Query\.setResponse\((\{.*\})\);/s);
+        
+        if (!match || !match[1]) {
+            throw new Error('Format response tidak valid');
+        }
+        
+        const json = JSON.parse(match[1]);
+        const rows = json.table?.rows || [];
+        
+        console.log('Total rows:', rows.length);
+        
+        kodeHPData = {};
+        
+        // Skip header row (index 0) kalau ada
+        const startIndex = rows.length > 0 && rows[0].c[0]?.v === 'Kota' ? 1 : 0;
+        
+        for (let i = startIndex; i < rows.length; i++) {
+            const row = rows[i];
+            if (!row.c || row.c.length < 2) continue;
             
-            // Kalau kota sudah dipilih, populate ulang
-            const kota = document.getElementById('kotaInput').value;
-            if (kota) {
-                populatePhoneCodes(kota);
+            const kota = row.c[0]?.v?.toString().trim();
+            const kode = row.c[1]?.v?.toString().trim();
+            
+            if (kota && kode) {
+                if (!kodeHPData[kota]) kodeHPData[kota] = [];
+                if (!kodeHPData[kota].includes(kode)) {
+                    kodeHPData[kota].push(kode);
+                }
             }
-        } else {
-            throw new Error(result.error || 'Data tidak valid');
+        }
+        
+        console.log('KodeHP loaded:', kodeHPData);
+        
+        // Kalau kota sudah dipilih, populate ulang
+        const kota = document.getElementById('kotaInput').value;
+        if (kota) {
+            console.log('Re-populating for kota:', kota);
+            populatePhoneCodes(kota);
         }
         
     } catch (e) {
-        console.error('Gagal load Kode HP dari Apps Script:', e);
+        console.error('Gviz error:', e.name, e.message);
+        console.log('Falling back to hardcoded data...');
         useFallbackData();
     }
+    
+    console.log('=== loadKodeHPData END ===');
 }
 
 // ============================================
