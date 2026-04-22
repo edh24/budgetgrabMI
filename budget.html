@@ -1245,76 +1245,53 @@
             });
         }
 
-        // ============================================
-// KODE HP LOADER - VIA GOOGLE VISUALIZATION API (NO CORS!)
+      // ============================================
+// KODE HP LOADER - VIA GOOGLE APPS SCRIPT WEB APP
 // ============================================
 async function loadKodeHPData() {
     console.log('=== loadKodeHPData START ===');
     
-    // Sheet ID dari input atau default
-    const sheetId = document.getElementById('sheetIdInput')?.value.trim() || SHEET_ID;
+    const webAppUrl = localStorage.getItem('webAppUrl');
+    const kota = document.getElementById('kotaInput').value;
     
-    // gviz endpoint - TIDAK KENA CORS!
-    const queryUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&sheet=KodeHP`;
+    // Helper: populate kalau kota sudah dipilih
+    const populateIfKotaSelected = () => {
+        if (kota) {
+            console.log('Auto-populating for selected kota:', kota);
+            populatePhoneCodes(kota);
+            // Enable select juga
+            document.getElementById('phoneCode').disabled = false;
+        }
+    };
     
-    console.log('Fetching from gviz:', queryUrl);
+    if (!webAppUrl) {
+        console.log('Web App URL belum disimpan, menggunakan fallback...');
+        useFallbackData();
+        populateIfKotaSelected();  // ✅ FIX: populate meskipun fallback
+        console.log('=== loadKodeHPData END (fallback) ===');
+        return;
+    }
     
     try {
-        const response = await fetch(queryUrl);
+        const response = await fetch(webAppUrl + '?action=getKodeHP');
+        const result = await response.json();
         
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-        
-        const text = await response.text();
-        console.log('Response received, length:', text.length);
-        
-        // Parse JSONP: google.visualization.Query.setResponse({...});
-        const match = text.match(/google\.visualization\.Query\.setResponse\((\{.*\})\);/s);
-        
-        if (!match || !match[1]) {
-            throw new Error('Format response tidak valid');
-        }
-        
-        const json = JSON.parse(match[1]);
-        const rows = json.table?.rows || [];
-        
-        console.log('Total rows:', rows.length);
-        
-        kodeHPData = {};
-        
-        // Skip header row (index 0) kalau ada
-        const startIndex = rows.length > 0 && rows[0].c[0]?.v === 'Kota' ? 1 : 0;
-        
-        for (let i = startIndex; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row.c || row.c.length < 2) continue;
-            
-            const kota = row.c[0]?.v?.toString().trim();
-            const kode = row.c[1]?.v?.toString().trim();
-            
-            if (kota && kode) {
-                if (!kodeHPData[kota]) kodeHPData[kota] = [];
-                if (!kodeHPData[kota].includes(kode)) {
-                    kodeHPData[kota].push(kode);
-                }
-            }
-        }
-        
-        console.log('KodeHP loaded:', kodeHPData);
-        
-        // Kalau kota sudah dipilih, populate ulang
-        const kota = document.getElementById('kotaInput').value;
-        if (kota) {
-            console.log('Re-populating for kota:', kota);
-            populatePhoneCodes(kota);
+        if (result.success && result.data) {
+            kodeHPData = result.data;
+            console.log('KodeHP loaded via Web App:', kodeHPData);
+        } else {
+            console.error('Web App error:', result.error);
+            useFallbackData();
         }
         
     } catch (e) {
-        console.error('Gviz error:', e.name, e.message);
-        console.log('Falling back to hardcoded data...');
+        console.error('Web App fetch error:', e);
         useFallbackData();
     }
+    
+    // ✅ FIX: Selalu populate kalau kota sudah dipilih, 
+    // regardless berhasil atau gagal fetch
+    populateIfKotaSelected();
     
     console.log('=== loadKodeHPData END ===');
 }
@@ -1338,7 +1315,7 @@ function useFallbackData() {
 }
 
 // ============================================
-// POPULATE PHONE CODES (DIPISAH)
+// POPULATE PHONE CODES
 // ============================================
 function populatePhoneCodes(kota) {
     const phoneSelect = document.getElementById('phoneCode');
@@ -1347,13 +1324,14 @@ function populatePhoneCodes(kota) {
     phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
     
     const kodes = kodeHPData[kota] || [];
-    console.log(`Kota ${kota}:`, kodes);
+    console.log(`Populating ${kota}:`, kodes);
     
     if (kodes.length === 0) {
         const opt = document.createElement('option');
         opt.value = '';
-        opt.textContent = '(Tidak ada data)';
+        opt.textContent = '(Tidak ada data kode HP)';
         phoneSelect.appendChild(opt);
+        console.log('No kode HP found for', kota);
         return;
     }
     
@@ -1363,24 +1341,32 @@ function populatePhoneCodes(kota) {
         opt.textContent = kode;
         phoneSelect.appendChild(opt);
     });
+    
+    console.log(`Successfully populated ${kodes.length} options`);
 }
-
-        // ============================================
-        // KOTA & KODE HP
-        // ============================================
-        function onKotaChange() {
+       // ============================================
+// KOTA & KODE HP
+// ============================================
+function onKotaChange() {
     const kota = document.getElementById('kotaInput').value;
     const phoneSelect = document.getElementById('phoneCode');
     
+    // Reset dulu
     phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
-    phoneSelect.disabled = !kota;
     
     if (!kota) {
+        phoneSelect.disabled = true;  // Disable kalau tidak ada kota
         document.getElementById('saldoDisplay').style.display = 'none';
         return;
     }
     
+    // ✅ Enable dulu, baru populate
+    phoneSelect.disabled = false;
+    
+    // Populate kode HP untuk kota ini
     populatePhoneCodes(kota);
+    
+    // Sembunyikan saldo display sampai kode HP dipilih
     document.getElementById('saldoDisplay').style.display = 'none';
 }
 
