@@ -741,6 +741,14 @@
             margin-left: 10px;
         }
 
+        /* ===== NORMALIZED DISPLAY ===== */
+        .normalized-hint {
+            font-size: 0.8em;
+            color: #28a745;
+            margin-top: 4px;
+            font-style: italic;
+        }
+
         /* ===== RESPONSIVE ===== */
         @media (max-width: 768px) {
             .row { grid-template-columns: 1fr; }
@@ -797,7 +805,7 @@
             <div class="row">
                 <div class="form-group">
                     <label>Kota <span class="required-badge">WAJIB</span></label>
-                    <select id="kotaInput" onchange="onKotaChange()">
+                    <select id="kotaInput">
                         <option value="">-- Pilih Kota --</option>
                         <option value="Jakarta">Jakarta</option>
                         <option value="Medan">Medan</option>
@@ -812,9 +820,8 @@
                 </div>
                 <div class="form-group">
                     <label>Kode Handphone <span class="required-badge">WAJIB</span></label>
-                    <select id="phoneCode" onchange="fetchLastData()" disabled>
-                        <option value="">-- Pilih Kota Dulu --</option>
-                    </select>
+                    <input type="text" id="phoneCode" placeholder="Contoh: 1b, 2A, 3 B" oninput="onPhoneCodeInput()" onblur="fetchLastData()">
+                    <div class="normalized-hint" id="phoneCodeHint"></div>
                 </div>
             </div>
 
@@ -922,7 +929,7 @@
                         <p style="font-size:0.8em; color:#666;">Harus ada "OVO"</p>
                         <input type="file" id="grabBalanceInput" accept="image/*" style="display:none" onchange="handleBalanceFile(this, 'grab')">
                     </div>
-                    <img id="grabBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px;">
+                    <img id="grabBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px; display: none;">
                     <div id="grabBalanceResult" class="result-box">
                         <div>Ending Balance:</div>
                         <div class="amount" id="grabBalanceAmount">Rp0</div>
@@ -987,7 +994,7 @@
                         <p style="font-size:0.8em; color:#666;">Harus ada "GoPay"</p>
                         <input type="file" id="jcBalanceInput" accept="image/*" style="display:none" onchange="handleBalanceFile(this, 'jc')">
                     </div>
-                    <img id="jcBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px;">
+                    <img id="jcBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px; display: none;">
                     <div id="jcBalanceResult" class="result-box">
                         <div>Ending Balance:</div>
                         <div class="amount" id="jcBalanceAmount">Rp0</div>
@@ -1052,7 +1059,7 @@
                         <p style="font-size:0.8em; color:#666;">Harus ada "ShopeePay"</p>
                         <input type="file" id="hdBalanceInput" accept="image/*" style="display:none" onchange="handleBalanceFile(this, 'hd')">
                     </div>
-                    <img id="hdBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px;">
+                    <img id="hdBalancePreview" class="preview-image" style="max-height: 150px; margin-top: 10px; display: none;">
                     <div id="hdBalanceResult" class="result-box">
                         <div>Ending Balance:</div>
                         <div class="amount" id="hdBalanceAmount">Rp0</div>
@@ -1121,7 +1128,6 @@
         // ============================================
         const DEFAULT_SHEET_ID = '14efH9--_6dN7ZL3xb8AztvM8AK2HYg-qCkI062evHx8';
         let SHEET_ID = DEFAULT_SHEET_ID;
-        let kodeHPData = {};
 
         // ============================================
         // STRICT TEMPLATE REQUIREMENTS
@@ -1156,34 +1162,48 @@
         const balanceToCard = { ovo: 'grab', gopay: 'jc', shopeepay: 'hd' };
 
         // ============================================
+        // NORMALIZE KODE HP - FUZZY MATCHING
+        // ============================================
+        function normalizePhoneCode(raw) {
+            if (!raw) return '';
+            // Hapus semua spasi, lowercase, hapus karakter duplikat berurutan
+            let cleaned = raw.toString().toLowerCase().replace(/\s+/g, '');
+            // Hapus karakter berulang (misal 1bb -> 1b, 1BB -> 1b)
+            let deduped = '';
+            for (let i = 0; i < cleaned.length; i++) {
+                if (i === 0 || cleaned[i] !== cleaned[i-1]) {
+                    deduped += cleaned[i];
+                }
+            }
+            return deduped;
+        }
+
+        // ============================================
         // WINDOW ONLOAD
         // ============================================
         window.onload = function() {
-    console.log('Window loaded');
-    
-    // Load settings dulu
-    const savedUrl = localStorage.getItem('webAppUrl');
-    const savedSheetId = localStorage.getItem('sheetId');
-    
-    if (savedUrl) {
-        document.getElementById('webAppUrl').value = savedUrl;
-    }
-    if (savedSheetId) {
-        document.getElementById('sheetIdInput').value = savedSheetId;
-        SHEET_ID = savedSheetId;
-    } else {
-        document.getElementById('sheetIdInput').value = DEFAULT_SHEET_ID;
-        SHEET_ID = DEFAULT_SHEET_ID;
-    }
-    
-    document.getElementById('dateInput').valueAsDate = new Date();
-    
-    // Setup drag & drop
-    setupDragDrop();
-    
-    // Load Kode HP (sekarang via Apps Script)
-    loadKodeHPData();
-};
+            console.log('Window loaded');
+            
+            // Load settings dulu
+            const savedUrl = localStorage.getItem('webAppUrl');
+            const savedSheetId = localStorage.getItem('sheetId');
+            
+            if (savedUrl) {
+                document.getElementById('webAppUrl').value = savedUrl;
+            }
+            if (savedSheetId) {
+                document.getElementById('sheetIdInput').value = savedSheetId;
+                SHEET_ID = savedSheetId;
+            } else {
+                document.getElementById('sheetIdInput').value = DEFAULT_SHEET_ID;
+                SHEET_ID = DEFAULT_SHEET_ID;
+            }
+            
+            document.getElementById('dateInput').valueAsDate = new Date();
+            
+            // Setup drag & drop
+            setupDragDrop();
+        };
 
         // ============================================
         // SETTINGS (URL + SHEET ID)
@@ -1245,136 +1265,27 @@
             });
         }
 
-      // ============================================
-// KODE HP LOADER - VIA GOOGLE APPS SCRIPT WEB APP
-// ============================================
-async function loadKodeHPData() {
-    console.log('=== loadKodeHPData START ===');
-    
-    const webAppUrl = localStorage.getItem('webAppUrl');
-    const kota = document.getElementById('kotaInput').value;
-    
-    // Helper: populate kalau kota sudah dipilih
-    const populateIfKotaSelected = () => {
-        if (kota) {
-            console.log('Auto-populating for selected kota:', kota);
-            populatePhoneCodes(kota);
-            // Enable select juga
-            document.getElementById('phoneCode').disabled = false;
+        // ============================================
+        // KODE HP INPUT HANDLER
+        // ============================================
+        function onPhoneCodeInput() {
+            const raw = document.getElementById('phoneCode').value;
+            const normalized = normalizePhoneCode(raw);
+            const hint = document.getElementById('phoneCodeHint');
+            
+            if (raw) {
+                hint.textContent = 'Tersimpan sebagai: ' + normalized;
+            } else {
+                hint.textContent = '';
+            }
         }
-    };
-    
-    if (!webAppUrl) {
-        console.log('Web App URL belum disimpan, menggunakan fallback...');
-        useFallbackData();
-        populateIfKotaSelected();  // ✅ FIX: populate meskipun fallback
-        console.log('=== loadKodeHPData END (fallback) ===');
-        return;
-    }
-    
-    try {
-        const response = await fetch(webAppUrl + '?action=getKodeHP');
-        const result = await response.json();
-        
-        if (result.success && result.data) {
-            kodeHPData = result.data;
-            console.log('KodeHP loaded via Web App:', kodeHPData);
-        } else {
-            console.error('Web App error:', result.error);
-            useFallbackData();
-        }
-        
-    } catch (e) {
-        console.error('Web App fetch error:', e);
-        useFallbackData();
-    }
-    
-    // ✅ FIX: Selalu populate kalau kota sudah dipilih, 
-    // regardless berhasil atau gagal fetch
-    populateIfKotaSelected();
-    
-    console.log('=== loadKodeHPData END ===');
-}
-
-// ============================================
-// FALLBACK DATA (kalau semua gagal)
-// ============================================
-function useFallbackData() {
-    kodeHPData = {
-        'Jakarta': ['1a','1b','1c','2a','2b'],
-        'Medan': ['3a','3b','4a'],
-        'Bandung': ['5a','5b','6a'],
-        'Yogyakarta': ['7a','7b'],
-        'Semarang': ['8a','8b','9a'],
-        'Palembang': ['10a','10b'],
-        'Surabaya': ['11a','11b','12a'],
-        'Makassar': ['13a','13b'],
-        'Bali': ['14a','14b','15a']
-    };
-    console.log('Using fallback data');
-}
-
-// ============================================
-// POPULATE PHONE CODES
-// ============================================
-function populatePhoneCodes(kota) {
-    const phoneSelect = document.getElementById('phoneCode');
-    
-    // Clear existing options (kecuali placeholder)
-    phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
-    
-    const kodes = kodeHPData[kota] || [];
-    console.log(`Populating ${kota}:`, kodes);
-    
-    if (kodes.length === 0) {
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = '(Tidak ada data kode HP)';
-        phoneSelect.appendChild(opt);
-        console.log('No kode HP found for', kota);
-        return;
-    }
-    
-    kodes.forEach(kode => {
-        const opt = document.createElement('option');
-        opt.value = kode;
-        opt.textContent = kode;
-        phoneSelect.appendChild(opt);
-    });
-    
-    console.log(`Successfully populated ${kodes.length} options`);
-}
-       // ============================================
-// KOTA & KODE HP
-// ============================================
-function onKotaChange() {
-    const kota = document.getElementById('kotaInput').value;
-    const phoneSelect = document.getElementById('phoneCode');
-    
-    // Reset dulu
-    phoneSelect.innerHTML = '<option value="">-- Pilih Kode HP --</option>';
-    
-    if (!kota) {
-        phoneSelect.disabled = true;  // Disable kalau tidak ada kota
-        document.getElementById('saldoDisplay').style.display = 'none';
-        return;
-    }
-    
-    // ✅ Enable dulu, baru populate
-    phoneSelect.disabled = false;
-    
-    // Populate kode HP untuk kota ini
-    populatePhoneCodes(kota);
-    
-    // Sembunyikan saldo display sampai kode HP dipilih
-    document.getElementById('saldoDisplay').style.display = 'none';
-}
 
         // ============================================
         // FETCH LAST DATA
         // ============================================
         async function fetchLastData() {
-            const phoneCode = document.getElementById('phoneCode').value;
+            const rawPhoneCode = document.getElementById('phoneCode').value;
+            const phoneCode = normalizePhoneCode(rawPhoneCode);
             const kota = document.getElementById('kotaInput').value;
             
             if (!phoneCode || !kota) {
@@ -1387,7 +1298,7 @@ function onKotaChange() {
 
             try {
                 const response = await fetch(
-                    `${webAppUrl}?action=getLast&phoneCode=${encodeURIComponent(phoneCode)}&kota=${encodeURIComponent(kota)}`
+                    webAppUrl + '?action=getLast&phoneCode=' + encodeURIComponent(phoneCode) + '&kota=' + encodeURIComponent(kota)
                 );
                 const result = await response.json();
                 
@@ -1447,7 +1358,7 @@ function onKotaChange() {
 
         function openSheet() {
             const sheetId = getSheetId();
-            window.open(`https://docs.google.com/spreadsheets/d/${sheetId}/edit`, '_blank');
+            window.open('https://docs.google.com/spreadsheets/d/' + sheetId + '/edit', '_blank');
         }
 
         // ============================================
@@ -1477,11 +1388,12 @@ function onKotaChange() {
 
             try {
                 // 3. OCR RECOGNIZE
-                const { data: { text } } = await Tesseract.recognize(file, 'ind+eng', {
+                const result = await Tesseract.recognize(file, 'ind+eng', {
                     logger: m => updateProgress(type, m)
                 });
+                const text = result.data.text;
 
-                console.log(`OCR ${type}:`, text);
+                console.log('OCR ' + type + ':', text);
 
                 // 4. STRICT VALIDATION
                 const validation = validateInvoiceStrict(text, type);
@@ -1558,8 +1470,9 @@ function onKotaChange() {
 
             // OCR langsung tanpa strict validation
             try {
-                const { data: { text } } = await Tesseract.recognize(file, 'ind+eng');
-                console.log(`OCR Extra ${type}:`, text);
+                const result = await Tesseract.recognize(file, 'ind+eng');
+                const text = result.data.text;
+                console.log('OCR Extra ' + type + ':', text);
 
                 const amount = extractFinalAmount(text);
 
@@ -1585,7 +1498,7 @@ function onKotaChange() {
 
                 // Notifikasi ringan
                 const badge = document.getElementById(type + 'ValidationBadge');
-                badge.textContent = `✓ ${data[type].invoices.length} invoice total (${countExtraInvoices(type)} extra)`;
+                badge.textContent = '✓ ' + data[type].invoices.length + ' invoice total (' + countExtraInvoices(type) + ' extra)';
                 badge.className = 'validation-badge valid';
                 badge.style.display = 'inline-flex';
 
@@ -1638,7 +1551,8 @@ function onKotaChange() {
             let missing = [];
             
             // Cek required keywords
-            for (let keyword of template.required) {
+            for (let i = 0; i < template.required.length; i++) {
+                const keyword = template.required[i];
                 if (lowerText.includes(keyword.toLowerCase())) {
                     matched.push(keyword);
                 } else {
@@ -1648,7 +1562,8 @@ function onKotaChange() {
             
             // Cek brand keywords
             let brandMatched = false;
-            for (let keyword of template.brandKeywords) {
+            for (let i = 0; i < template.brandKeywords.length; i++) {
+                const keyword = template.brandKeywords[i];
                 if (lowerText.includes(keyword.toLowerCase())) {
                     brandMatched = true;
                     break;
@@ -1657,7 +1572,8 @@ function onKotaChange() {
             
             // Cek optional (bonus)
             let optionalMatched = [];
-            for (let keyword of template.optional) {
+            for (let i = 0; i < template.optional.length; i++) {
+                const keyword = template.optional[i];
                 if (lowerText.includes(keyword.toLowerCase())) {
                     optionalMatched.push(keyword);
                 }
@@ -1681,22 +1597,21 @@ function onKotaChange() {
         // ============================================
         function showValidationError(result, type) {
             const names = { grab: 'Grab', jc: 'JC/GoFood', hd: 'HD/ShopeeFood' };
-            const cardNames = { grab: 'Grab', jc: 'JC', hd: 'HD' };
             
-            let msg = `❌ INVOICE ${names[type].toUpperCase()} TIDAK VALID!\n\n`;
+            let msg = '❌ INVOICE ' + names[type].toUpperCase() + ' TIDAK VALID!\n\n';
             
             if (!result.brandMatched) {
-                msg += `🚫 Brand tidak cocok!\nHarusnya invoice ${names[type]}\n\n`;
+                msg += '🚫 Brand tidak cocok!\nHarusnya invoice ' + names[type] + '\n\n';
             }
             
-            msg += `❌ Missing (${result.missing.length}): ${result.missing.join(', ')}\n`;
-            msg += `✓ Found (${result.matched.length}): ${result.matched.join(', ')}\n`;
+            msg += '❌ Missing (' + result.missing.length + '): ' + result.missing.join(', ') + '\n';
+            msg += '✓ Found (' + result.matched.length + '): ' + result.matched.join(', ') + '\n';
             
             if (result.optionalMatched.length > 0) {
-                msg += `✓ Optional: ${result.optionalMatched.join(', ')}\n`;
+                msg += '✓ Optional: ' + result.optionalMatched.join(', ') + '\n';
             }
             
-            msg += `\nMinimal ${TEMPLATES[type].minMatch} keyword wajib + brand cocok!`;
+            msg += '\nMinimal ' + TEMPLATES[type].minMatch + ' keyword wajib + brand cocok!';
             
             // Blink card
             const card = document.getElementById(type + 'Card');
@@ -1746,28 +1661,30 @@ function onKotaChange() {
             const gallery = document.getElementById(type + 'PreviewGallery');
             const item = document.createElement('div');
             item.className = 'preview-item';
-            item.id = `preview-${type}-${id}`;
-            item.innerHTML = `
-                <div class="preview-number ${isExtra ? 'extra' : ''}">${data[type].invoices.length}</div>
-                <img src="${URL.createObjectURL(file)}" alt="Invoice">
-                <div class="preview-amount ${isExtra ? 'extra' : ''}">Rp${amount.toLocaleString('id-ID')}</div>
-                <button class="preview-remove" onclick="removeInvoice('${type}', ${id})">×</button>
-            `;
+            item.id = 'preview-' + type + '-' + id;
+            
+            const imgUrl = URL.createObjectURL(file);
+            const extraClass = isExtra ? 'extra' : '';
+            
+            item.innerHTML = 
+                '<div class="preview-number ' + extraClass + '">' + data[type].invoices.length + '</div>' +
+                '<img src="' + imgUrl + '" alt="Invoice">' +
+                '<div class="preview-amount ' + extraClass + '">Rp' + amount.toLocaleString('id-ID') + '</div>' +
+                '<button class="preview-remove" onclick="removeInvoice(\'' + type + '\', ' + id + ')">×</button>';
             gallery.appendChild(item);
 
             // List
             const list = document.getElementById(type + 'InvoiceList');
             const listItem = document.createElement('div');
             listItem.className = 'invoice-item ' + (isExtra ? 'extra' : '');
-            listItem.id = `invoice-${type}-${id}`;
-            listItem.innerHTML = `
-                <div class="invoice-info">
-                    <div class="invoice-number ${isExtra ? 'extra' : ''}">${data[type].invoices.length}</div>
-                    <span>${isExtra ? 'Extra #' : 'Invoice #'}${data[type].invoices.length}</span>
-                </div>
-                <div class="invoice-amount ${isExtra ? 'extra' : ''}">Rp${amount.toLocaleString('id-ID')}</div>
-                <button class="invoice-remove" onclick="removeInvoice('${type}', ${id})">Hapus</button>
-            `;
+            listItem.id = 'invoice-' + type + '-' + id;
+            listItem.innerHTML = 
+                '<div class="invoice-info">' +
+                '<div class="invoice-number ' + extraClass + '">' + data[type].invoices.length + '</div>' +
+                '<span>' + (isExtra ? 'Extra #' : 'Invoice #') + data[type].invoices.length + '</span>' +
+                '</div>' +
+                '<div class="invoice-amount ' + extraClass + '">Rp' + amount.toLocaleString('id-ID') + '</div>' +
+                '<button class="invoice-remove" onclick="removeInvoice(\'' + type + '\', ' + id + ')">Hapus</button>';
             list.appendChild(listItem);
         }
 
@@ -1776,7 +1693,7 @@ function onKotaChange() {
         // ============================================
         function updateTotalDisplay(type) {
             const invoices = data[type].invoices;
-            const total = invoices.reduce((sum, inv) => sum + inv.amount, 0);
+            const total = invoices.reduce(function(sum, inv) { return sum + inv.amount; }, 0);
             const extraCount = invoices.filter(inv => inv.isExtra).length;
             
             const display = document.getElementById(type + 'TotalDisplay');
@@ -1788,7 +1705,7 @@ function onKotaChange() {
                 value.textContent = 'Rp' + total.toLocaleString('id-ID');
                 let countText = invoices.length + ' invoice' + (invoices.length > 1 ? 's' : '');
                 if (extraCount > 0) {
-                    countText += ` (${extraCount} extra)`;
+                    countText += ' (' + extraCount + ' extra)';
                 }
                 count.textContent = countText;
             } else {
@@ -1806,8 +1723,8 @@ function onKotaChange() {
             data[type].invoices.splice(idx, 1);
             
             // Remove from UI
-            const preview = document.getElementById(`preview-${type}-${id}`);
-            const listItem = document.getElementById(`invoice-${type}-${id}`);
+            const preview = document.getElementById('preview-' + type + '-' + id);
+            const listItem = document.getElementById('invoice-' + type + '-' + id);
             if (preview) preview.remove();
             if (listItem) listItem.remove();
             
@@ -1821,16 +1738,16 @@ function onKotaChange() {
         }
 
         function renumberInvoices(type) {
-            const items = document.querySelectorAll(`#${type}InvoiceList .invoice-item`);
-            const previews = document.querySelectorAll(`#${type}PreviewGallery .preview-item`);
+            const items = document.querySelectorAll('#' + type + 'InvoiceList .invoice-item');
+            const previews = document.querySelectorAll('#' + type + 'PreviewGallery .preview-item');
             
-            items.forEach((item, i) => {
+            items.forEach(function(item, i) {
                 const isExtra = data[type].invoices[i] && data[type].invoices[i].isExtra;
                 item.querySelector('.invoice-number').textContent = i + 1;
                 item.querySelector('span').textContent = (isExtra ? 'Extra #' : 'Invoice #') + (i + 1);
             });
             
-            previews.forEach((preview, i) => {
+            previews.forEach(function(preview, i) {
                 preview.querySelector('.preview-number').textContent = i + 1;
             });
         }
@@ -1846,13 +1763,13 @@ function onKotaChange() {
             const extraCount = invoices.filter(inv => inv.isExtra).length;
             
             if (hasInvoice && hasBalance) {
-                let text = `✓ ${invoices.length} Invoice + Balance`;
-                if (extraCount > 0) text += ` (${extraCount}E)`;
+                let text = '✓ ' + invoices.length + ' Invoice + Balance';
+                if (extraCount > 0) text += ' (' + extraCount + 'E)';
                 badge.textContent = text;
                 badge.className = 'completed-badge';
             } else if (hasInvoice) {
-                let text = `${invoices.length} Invoice`;
-                if (extraCount > 0) text += ` (${extraCount}E)`;
+                let text = invoices.length + ' Invoice';
+                if (extraCount > 0) text += ' (' + extraCount + 'E)';
                 badge.textContent = text;
                 badge.className = 'completed-badge';
             } else {
@@ -1867,7 +1784,8 @@ function onKotaChange() {
         function extractFinalAmount(text) {
             const lines = text.split('\n').reverse();
             
-            for (let line of lines) {
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
                 const matches = line.match(/Rp\.?\s*([\d.,]+)/g);
                 if (matches && matches.length > 0) {
                     const lastMatch = matches[matches.length - 1];
@@ -2160,7 +2078,6 @@ function onKotaChange() {
             document.getElementById('processingOverlay').classList.add('show');
             document.body.classList.add('processing');
         }
-
         function hideProcessing() {
             document.getElementById('processingOverlay').classList.remove('show');
             document.body.classList.remove('processing');
